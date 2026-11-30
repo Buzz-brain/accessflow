@@ -78,7 +78,8 @@ export type AccessibilityMode =
   | 'voice_first'
   | 'vibration_first'
   | 'high_contrast'
-  | 'simplified';
+  | 'simplified'
+  | 'custom';
 
 export interface AccessibilityPreferences {
   voiceGuidanceEnabled: boolean;
@@ -149,4 +150,151 @@ export interface EvaluationTask {
   description: string;
   taskCode: string;
   isActive: boolean;
+}
+
+export interface ResearchParticipant {
+  id: string;
+  participantCode: string;
+  hasAssignedCode: boolean;
+  isActive: boolean;
+}
+
+export type EvaluationSessionStatus = 'in_progress' | 'completed';
+
+export interface EvaluationSessionRecord {
+  id: string;
+  participantCode: string;
+  participantUserId: string;
+  researcherUserId: string;
+  startedAt: string;
+  completedAt: string | null;
+  status: EvaluationSessionStatus;
+  notes: string;
+  masAssessmentId: string | null;
+  susSubmissionId: string | null;
+  taskAttemptIds: string[];
+}
+
+export type TaskAttemptOutcome = 'success' | 'failure' | 'abandoned';
+
+export interface TaskAttemptRecord {
+  id: string;
+  participantCode: string;
+  researcherUserId: string | null;
+  evaluationSessionId: string | null;
+  taskId: string;
+  startedAt: string;
+  completedAt: string | null;
+  completionTimeSeconds: number | null;
+  isSuccessful: boolean | null;
+  outcome: TaskAttemptOutcome | null;
+  errorCount: number;
+  assistanceRequired: boolean;
+  notes: string;
+  status: 'in_progress' | 'completed' | 'abandoned';
+}
+
+export interface SusQuestion {
+  order: number;
+  text: string;
+}
+
+export interface SusSubmission {
+  id: string;
+  participantCode: string;
+  researcherUserId: string | null;
+  evaluationSessionId: string | null;
+  responses: number[];
+  questionScores: number[];
+  totalSusScore: number;
+  submittedAt: string;
+}
+
+export interface CriterionScore {
+  criterionId: string;
+  criterionCode: string;
+  dimensionCode: DimensionCode;
+  criterionName: string;
+  score: number;
+  evidence: string;
+  assessedAt: string;
+  assessedBy: string | null;
+}
+
+export interface DimensionScore {
+  code: DimensionCode;
+  name: string;
+  score: number | null;
+  weight: number;
+  weightedContribution: number | null;
+  assessedCount: number;
+  criteriaCount: number;
+}
+
+export interface MasAssessment {
+  id: string;
+  assessmentName: string;
+  assessedVersion: string;
+  evaluationSessionId: string | null;
+  participantCode: string;
+  criteriaSnapshot: Criterion[];
+  dimensionsSnapshot: {
+    code: DimensionCode;
+    name: string;
+    description: string;
+    weight: number;
+    isActive: boolean;
+    order: number;
+  }[];
+  criterionScores: CriterionScore[];
+  dimensionScores: DimensionScore[];
+  weightsUsed: Record<DimensionCode, number>;
+  overallMAS: number | null;
+  assessmentStatus: 'draft' | 'completed';
+  assessorId: string | null;
+  assessmentNotes: string;
+  highestDimension: { code: DimensionCode; name: string; score: number } | null;
+  lowestDimension: { code: DimensionCode; name: string; score: number } | null;
+  lowScoringCriteria: { code: string; name: string; dimensionCode: DimensionCode; score: number }[];
+  missingCriteria: string[];
+  scoredCriteriaCount: number;
+  requiredCriteriaCount: number;
+  isComplete: boolean;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+export interface TaskMetrics {
+  totalAttempts: number;
+  successfulAttempts: number;
+  unsuccessfulAttempts: number;
+  taskSuccessRate: number | null;
+  averageCompletionTimeSeconds: number | null;
+  timedAttemptsIncluded: number;
+}
+
+export interface EvaluationReport {
+  evaluationPeriod: { from: string | null; to: string | null; participantCode: string | null };
+  mas: {
+    overallMAS: number | null;
+    dimensionScores: DimensionScore[];
+    assessedVersion: string | null;
+    completedAt: string | null;
+    assessmentId: string | null;
+  };
+  taskMetrics: TaskMetrics;
+  taskBreakdown: { taskId: string; taskName: string; metrics: TaskMetrics }[];
+  sessions: { count: number };
+  sus: { submissionCount: number; averageScore: number | null; scores: number[] };
+  participants: { count: number };
+}
+
+export interface ResearchExport {
+  generatedAt: string;
+  filters: { from: string | null; to: string | null; participantCode: string | null };
+  masAssessments: unknown[];
+  sessions: unknown[];
+  taskAttempts: unknown[];
+  susSubmissions: unknown[];
 }

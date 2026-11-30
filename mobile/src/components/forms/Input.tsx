@@ -1,6 +1,7 @@
 import { forwardRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { Text, scaleFontSize } from '@/src/components/common/AppText';
+import { isSecretInput } from '@/src/services/privacy/privacyLabels';
 import { useAppTheme } from '@/src/theme/ThemeProvider';
 
 interface InputProps extends TextInputProps {
@@ -12,6 +13,7 @@ interface InputProps extends TextInputProps {
   variant?: 'outlined' | 'soft' | 'filled';
   labelMode?: 'outside' | 'floating' | 'hidden';
   fieldSize?: 'regular' | 'compact';
+  sensitive?: boolean;
 }
 
 export const Input = forwardRef<ComponentRef<typeof TextInput>, InputProps>(function Input(
@@ -24,6 +26,7 @@ export const Input = forwardRef<ComponentRef<typeof TextInput>, InputProps>(func
     variant = 'outlined',
     labelMode = 'outside',
     fieldSize = 'regular',
+    sensitive = false,
     style,
     onFocus,
     onBlur,
@@ -41,6 +44,9 @@ export const Input = forwardRef<ComponentRef<typeof TextInput>, InputProps>(func
   const hasValue = String(value ?? defaultValue ?? '').length > 0;
   const floating = labelMode === 'floating';
   const hiddenLabel = labelMode === 'hidden';
+  const secretInput = isSecretInput(props.secureTextEntry, props.textContentType);
+  const exposeValue = !secretInput && !sensitive;
+  const accessibleLabel = secretInput ? `${label}, secure input` : label;
   const labelRaised = floating && (focused || hasValue || Boolean(error));
   const handleFocus: NonNullable<TextInputProps['onFocus']> = (event) => {
     setFocused(true);
@@ -110,13 +116,14 @@ export const Input = forwardRef<ComponentRef<typeof TextInput>, InputProps>(func
               compact && styles.compactInput,
               floating && styles.floatingInput,
               labelRaised && styles.floatingInputRaised,
-              { color: theme.colors.text, fontSize: scaleFontSize(theme.typography.body), fontFamily: 'Poppins_400Regular' },
+              { color: theme.colors.text, fontSize: scaleFontSize(theme.typography.body, theme.textScale), fontFamily: 'Poppins_400Regular' },
               style
             ]}
             accessible
-            accessibilityLabel={label}
+            maxFontSizeMultiplier={2}
+            accessibilityLabel={accessibleLabel}
             accessibilityHint={error ? `${description ?? ''} ${error}`.trim() : description}
-            accessibilityValue={props.secureTextEntry ? undefined : { text: String(value ?? defaultValue ?? '') }}
+            accessibilityValue={exposeValue ? { text: String(value ?? defaultValue ?? '') } : undefined}
             {...props}
           />
         </View>

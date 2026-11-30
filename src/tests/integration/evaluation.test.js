@@ -1,7 +1,8 @@
 const { startTestDb, stopTestDb } = require('../helpers/db');
 const { app, request, register, login, authHeader, createAdmin } = require('../helpers/api');
 const { seedTasks } = require('../../seeders/seed');
-const { EvaluationTask, TaskEvaluation } = require('../../models');
+const { EvaluationTask, TaskEvaluation, MasAssessment } = require('../../models');
+const { DEFAULT_WEIGHTS } = require('../../constants');
 
 describe('Research evaluation API', () => {
   let userToken;
@@ -63,6 +64,16 @@ describe('Research evaluation API', () => {
     expect(response.status).toBe(201);
     expect(response.body.data.questionScores).toEqual([4, 4, 2, 3, 3, 4, 4, 3, 3, 2]);
     expect(response.body.data.totalSusScore).toBe(80);
+
+    const duplicate = await request(app)
+      .post('/api/v1/evaluation/sus')
+      .set(authHeader(userToken))
+      .send({
+        participantCode: 'P-API',
+        responses: [5, 1, 3, 2, 4, 1, 5, 2, 4, 3]
+      });
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.code).toBe('DUPLICATE_SUS_SUBMISSION');
   });
 
   test('reports task success rate, completion time and SUS without fabricated MAS results', async () => {
@@ -99,6 +110,31 @@ describe('Research evaluation API', () => {
     expect(response.body.data.sus.averageScore).toBe(80);
     expect(response.body.data.participants.count).toBe(1);
     expect(response.body.data.mas.overallMAS).toBeNull();
+  });
+
+  test('filters the latest MAS result by participant code', async () => {
+    await MasAssessment.create({
+      assessmentName: 'Filtered participant MAS',
+      assessedVersion: 'v1',
+      participantCode: 'P-OTHER-MAS',
+      weightsUsed: DEFAULT_WEIGHTS,
+      overallMAS: 99,
+      isComplete: true,
+      assessmentStatus: 'completed',
+      completedAt: new Date()
+    });
+
+    const excluded = await request(app)
+      .get('/api/v1/evaluation/reports?participantCode=P-REPORT')
+      .set(authHeader(admin.token));
+    expect(excluded.status).toBe(200);
+    expect(excluded.body.data.mas.overallMAS).toBeNull();
+
+    const included = await request(app)
+      .get('/api/v1/evaluation/reports?participantCode=P-OTHER-MAS')
+      .set(authHeader(admin.token));
+    expect(included.status).toBe(200);
+    expect(included.body.data.mas.overallMAS).toBe(99);
   });
 
   test('keeps task attempts private to the owner and administrator', async () => {

@@ -3,6 +3,7 @@ const masService = require('../services/mas.service');
 const authService = require('../services/auth.service');
 const reportService = require('../services/report.service');
 const evaluationService = require('../services/evaluation.service');
+const researchExportService = require('../services/research-export.service');
 const { sendSuccess } = require('../utils/response');
 
 const listDimensions = async (req, res) => {
@@ -87,6 +88,47 @@ const evaluationAttempts = async (req, res) => {
   });
 };
 
+const researchParticipants = async (req, res) => {
+  const data = await evaluationService.listParticipants();
+  return sendSuccess(res, { message: 'Research participants retrieved', data });
+};
+
+const researchSessions = async (req, res) => {
+  const result = await evaluationService.listSessionsForAdmin(req.query);
+  return sendSuccess(res, {
+    message: 'Evaluation sessions retrieved',
+    data: result.items,
+    meta: result.meta
+  });
+};
+
+const researchSession = async (req, res) => {
+  const data = await evaluationService.getSessionForAdmin(req.params.id);
+  return sendSuccess(res, { message: 'Evaluation session retrieved', data });
+};
+
+const researchSus = async (req, res) => {
+  const result = await evaluationService.listSusForAdmin(req.query);
+  return sendSuccess(res, {
+    message: 'SUS history retrieved',
+    data: result.items,
+    meta: result.meta
+  });
+};
+
+const researchExport = async (req, res) => {
+  const data = await researchExportService.buildExportData(req.query);
+  const format = req.query.format === 'csv' ? 'csv' : 'json';
+
+  if (format === 'csv') {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="accessflow-research-export.csv"');
+    return res.status(200).send(researchExportService.toCsv(data));
+  }
+
+  return sendSuccess(res, { message: 'Research data exported', data });
+};
+
 module.exports = {
   listDimensions,
   createDimension,
@@ -102,5 +144,10 @@ module.exports = {
   evaluationReport,
   tasks,
   evaluationAttempt,
-  evaluationAttempts
+  evaluationAttempts,
+  researchParticipants,
+  researchSessions,
+  researchSession,
+  researchSus,
+  researchExport
 };

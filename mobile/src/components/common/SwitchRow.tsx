@@ -1,6 +1,7 @@
 import { StyleSheet, Switch, View } from 'react-native';
 import { Text } from '@/src/components/common/AppText';
 import type { LucideIcon } from 'lucide-react-native';
+import { useAccessibilityLayer } from '@/src/features/accessibility/hooks/useAccessibilityLayer';
 import { useAppTheme } from '@/src/theme/ThemeProvider';
 
 interface SwitchRowProps {
@@ -14,8 +15,9 @@ interface SwitchRowProps {
 
 export function SwitchRow({ icon: Icon, title, description, value, onChange, disabled }: SwitchRowProps) {
   const theme = useAppTheme();
+  const { touchHitSlop } = useAccessibilityLayer();
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { minHeight: Math.round(70 * theme.layoutScale) }]}>
       {Icon ? (
         <View style={[styles.iconWrap, { backgroundColor: theme.colors.primaryLight }]}>
           <Icon size={19} color={theme.colors.primary} strokeWidth={2} />
@@ -38,6 +40,7 @@ export function SwitchRow({ icon: Icon, title, description, value, onChange, dis
         accessibilityHint={description}
         accessibilityRole="switch"
         accessibilityState={{ checked: value, disabled }}
+        hitSlop={{ top: touchHitSlop, bottom: touchHitSlop, left: touchHitSlop, right: touchHitSlop }}
       />
     </View>
   );

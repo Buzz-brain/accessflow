@@ -9,18 +9,20 @@ import { Card } from '@/src/components/common/Card';
 import { ErrorState } from '@/src/components/common/ErrorState';
 import { Skeleton } from '@/src/components/common/Skeleton';
 import { BalanceCard } from '@/src/components/banking/BalanceCard';
+import { PrivacyRevealButton } from '@/src/components/accessibility/PrivacyRevealButton';
+import { useSensitiveReveal } from '@/src/features/accessibility/hooks/useSensitiveReveal';
 import { useAppTheme } from '@/src/theme/ThemeProvider';
 import { useAuth } from '@/src/features/auth/context/AuthContext';
 import { useFeedback } from '@/src/services/feedback/FeedbackProvider';
 import { useScreenGuidance } from '@/src/hooks/useScreenGuidance';
-import { formatAccountNumber, formatKobo } from '@/src/utils/money';
+import { formatAccountNumber } from '@/src/utils/money';
 
 export default function AccountScreen() {
   const theme = useAppTheme();
   const { account, refreshAccount } = useAuth();
   const { announce } = useFeedback();
+  const reveal = useSensitiveReveal('account-details', 'Account details', 'accountNumber');
   useScreenGuidance('Account details', 'Review your account name, number, bank and balance.', 'Tap a detail to hear it');
-  const [hidden, setHidden] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,12 +49,17 @@ export default function AccountScreen() {
 
   const rows = account
     ? [
-        { label: 'Account name', value: account.accountName, icon: CreditCard },
-        { label: 'Account number', value: formatAccountNumber(account.accountNumber), icon: Landmark },
-        { label: 'Bank', value: account.bankName, icon: Building2 },
-        { label: 'Account type', value: account.accountType, icon: ShieldCheck },
-        { label: 'Currency', value: account.currency, icon: CreditCard }
-      ]
+        { label: 'Account name', value: account.accountName, field: 'financial' as const, icon: CreditCard },
+        {
+          label: 'Account number',
+          value: formatAccountNumber(account.accountNumber),
+          field: 'accountNumber' as const,
+          icon: Landmark
+        },
+        { label: 'Bank', value: account.bankName, field: 'financial' as const, icon: Building2 },
+        { label: 'Account type', value: account.accountType, field: 'financial' as const, icon: ShieldCheck },
+        { label: 'Currency', value: account.currency, field: 'financial' as const, icon: CreditCard }
+      ].map((row) => ({ ...row, displayValue: reveal.safeValue(row.value, row.field) }))
     : [];
 
   return (
@@ -80,17 +87,6 @@ export default function AccountScreen() {
                 currency={account.currency}
                 accountNumber={account.accountNumber}
                 bankName={account.bankName}
-                hidden={hidden}
-                onToggleHidden={() => {
-                  const next = !hidden;
-                  setHidden(next);
-                  if (!next) {
-                    announce(`Available balance ${formatKobo(account.balanceKobo, account.currency)}.`, {
-                      sensitive: true,
-                      force: true
-                    });
-                  }
-                }}
               />
             </View>
 
@@ -100,8 +96,15 @@ export default function AccountScreen() {
                   <Pressable
                     key={row.label}
                     accessibilityRole="button"
-                    accessibilityLabel={`${row.label}: ${row.value}`}
-                    onPress={() => announce(`${row.label}: ${row.value}`, { sensitive: row.label.includes('number'), force: true })}
+                    accessibilityLabel={`${row.label}: ${row.displayValue}`}
+                    onPress={() =>
+                      announce(`${row.label}: ${row.displayValue}`, {
+                        sensitive: true,
+                        privacyFallback: 'Account details are hidden for privacy.',
+                        privacyOverride: reveal.revealed,
+                        force: true
+                      })
+                    }
                     style={[
                       styles.row,
                       index === rows.length - 1 && styles.lastRow,
@@ -116,13 +119,19 @@ export default function AccountScreen() {
                         {row.label}
                       </Text>
                       <Text style={[styles.rowValue, { color: theme.colors.text, fontSize: theme.typography.body }]}>
-                        {row.value}
+                        {row.displayValue}
                       </Text>
                     </View>
                     <Volume2 size={18} color={theme.colors.primary} />
                   </Pressable>
                 ))}
               </Card>
+              <PrivacyRevealButton
+                scope="account-details"
+                displayName="Account details"
+                field="accountNumber"
+                style={styles.revealButton}
+              />
             </View>
 
             <View style={styles.note}>
@@ -143,6 +152,7 @@ const styles = StyleSheet.create({
   section: { marginTop: 18 },
   skeletonStack: { gap: 16, marginTop: 18 },
   details: { overflow: 'hidden' },
+  revealButton: { marginTop: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderBottomWidth: StyleSheet.hairlineWidth },
   lastRow: { borderBottomWidth: 0 },
   iconWrap: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },

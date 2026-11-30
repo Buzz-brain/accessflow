@@ -27,6 +27,30 @@ export const endpoints = {
     weights: '/api/v1/mam/weights'
   },
   evaluation: {
-    tasks: '/api/v1/evaluation/tasks'
+    tasks: '/api/v1/evaluation/tasks',
+    attempts: '/api/v1/evaluation/attempts',
+    attempt: (id: string) => `/api/v1/evaluation/attempts/${id}`,
+    startTask: (taskId: string) => `/api/v1/evaluation/tasks/${taskId}/start`,
+    completeTask: (taskId: string) => `/api/v1/evaluation/tasks/${taskId}/complete`,
+    susQuestions: '/api/v1/evaluation/sus/questions',
+    sus: '/api/v1/evaluation/sus',
+    sessions: '/api/v1/evaluation/sessions',
+    session: (id: string) => `/api/v1/evaluation/sessions/${id}`,
+    completeSession: (id: string) => `/api/v1/evaluation/sessions/${id}/complete`,
+    reports: '/api/v1/evaluation/reports'
+  },
+  research: {
+    participants: '/api/v1/admin/evaluation/participants',
+    sessions: '/api/v1/admin/evaluation/sessions',
+    session: (id: string) => `/api/v1/admin/evaluation/sessions/${id}`,
+    sus: '/api/v1/admin/evaluation/sus',
+    attempts: '/api/v1/admin/evaluation/attempts',
+    assessmentList: '/api/v1/mas/assessments',
+    assessment: (id: string) => `/api/v1/mas/assessments/${id}`,
+    createAssessment: '/api/v1/mas/assessments',
+    saveScores: (id: string) => `/api/v1/mas/assessments/${id}/scores`,
+    completeAssessment: (id: string) => `/api/v1/mas/assessments/${id}/complete`,
+    latestAssessment: '/api/v1/mas/results/latest',
+    export: (format: 'json' | 'csv') => `/api/v1/admin/evaluation/export?format=${format}`
   }
 } as const;

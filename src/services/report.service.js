@@ -1,4 +1,4 @@
-const { MasAssessment, TaskEvaluation, SusSubmission } = require('../models');
+const { MasAssessment, EvaluationSession, EvaluationTask, TaskEvaluation, SusSubmission } = require('../models');
 const { getTaskMetricsFromRecords } = require('./evaluation.service');
 const { parseDate } = require('../utils/pagination');
 const { ASSESSMENT_STATUSES } = require('../constants');
@@ -8,6 +8,7 @@ const buildReport = async ({ from, to, participantCode } = {}) => {
   const toDate = parseDate(to, 'to');
 
   const masFilter = { assessmentStatus: ASSESSMENT_STATUSES.COMPLETED };
+  if (participantCode) masFilter.participantCode = participantCode;
   if (fromDate || toDate) {
     masFilter.completedAt = {};
     if (fromDate) masFilter.completedAt.$gte = fromDate;
@@ -30,14 +31,37 @@ const buildReport = async ({ from, to, participantCode } = {}) => {
     if (toDate) susFilter.submittedAt.$lte = toDate;
   }
 
-  const [latestMas, taskRecords, susRecords] = await Promise.all([
-    MasAssessment.findOne(masFilter).sort({ completedAt: -1 }),
+  const sessionFilter = {};
+  if (participantCode) sessionFilter.participantCode = participantCode;
+  if (fromDate || toDate) {
+    sessionFilter.startedAt = {};
+    if (fromDate) sessionFilter.startedAt.$gte = fromDate;
+    if (toDate) sessionFilter.startedAt.$lte = toDate;
+  }
+
+  const [latestMas, taskRecords, susRecords, sessionCount, tasks] = await Promise.all([
+    MasAssessment.findOne(masFilter).sort({ completedAt: -1 }).lean(),
     TaskEvaluation.find(taskFilter).lean(),
-    SusSubmission.find(susFilter).lean()
+    SusSubmission.find(susFilter).lean(),
+    EvaluationSession.countDocuments(sessionFilter),
+    EvaluationTask.find({})
   ]);
 
   const taskMetrics = getTaskMetricsFromRecords(taskRecords);
+  const taskNames = new Map(tasks.map((task) => [task._id.toString(), task.taskName]));
+  const taskGroups = new Map();
+  for (const record of taskRecords) {
+    const id = record.taskId.toString();
+    if (!taskGroups.has(id)) taskGroups.set(id, []);
+    taskGroups.get(id).push(record);
+  }
+  const taskBreakdown = Array.from(taskGroups.entries()).map(([id, records]) => ({
+    taskId: id,
+    taskName: taskNames.get(id) || 'Unknown task',
+    metrics: getTaskMetricsFromRecords(records)
+  }));
   const participantCodes = new Set([
+    ...(latestMas ? [latestMas.participantCode] : []),
     ...taskRecords.map((record) => record.participantCode),
     ...susRecords.map((record) => record.participantCode)
   ]);
@@ -58,6 +82,10 @@ const buildReport = async ({ from, to, participantCode } = {}) => {
       assessmentId: latestMas ? latestMas._id.toString() : null
     },
     taskMetrics,
+    taskBreakdown,
+    sessions: {
+      count: sessionCount
+    },
     sus: {
       submissionCount: susRecords.length,
       averageScore: susRecords.length === 0 ? null : susTotal / susRecords.length,

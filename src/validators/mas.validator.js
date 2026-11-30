@@ -4,7 +4,8 @@ const { ASSESSMENT_STATUSES } = require('../constants');
 const createAssessment = [
   body('assessmentName').trim().isLength({ min: 2, max: 120 }).withMessage('assessmentName must be between 2 and 120 characters'),
   body('assessedVersion').trim().isLength({ min: 1, max: 50 }).withMessage('assessedVersion is required'),
-  body('assessmentNotes').optional().trim().isLength({ max: 2000 }).withMessage('assessmentNotes must not exceed 2000 characters')
+  body('assessmentNotes').optional().trim().isLength({ max: 2000 }).withMessage('assessmentNotes must not exceed 2000 characters'),
+  body('evaluationSessionId').optional().isMongoId().withMessage('evaluationSessionId must be a valid identifier')
 ];
 
 const scores = [
@@ -14,7 +15,13 @@ const scores = [
     .isFloat({ min: 0, max: 100 })
     .withMessage('score must be between 0 and 100')
     .toFloat(),
-  body('scores.*.evidence').optional().trim().isLength({ max: 2000 }).withMessage('evidence must not exceed 2000 characters')
+  body('scores.*.evidence')
+    .trim()
+    .notEmpty()
+    .withMessage('evidence is required for every criterion score')
+    .bail()
+    .isLength({ max: 2000 })
+    .withMessage('evidence must not exceed 2000 characters')
 ];
 
 const complete = [

@@ -33,7 +33,7 @@ export default function AppTabLayout() {
           elevation: 0
         },
         tabBarLabelStyle: {
-          fontSize: scaleFontSize(12),
+          fontSize: scaleFontSize(12, theme.textScale),
           fontWeight: '600',
           fontFamily: 'Poppins_600SemiBold',
           marginTop: 3
@@ -89,6 +89,7 @@ export default function AppTabLayout() {
         }}
       />
       <Tabs.Screen name="account" options={{ href: null }} />
+      <Tabs.Screen name="research" options={{ href: null }} />
     </Tabs>
   );
 }

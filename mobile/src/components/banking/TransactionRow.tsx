@@ -6,6 +6,8 @@ import { formatNaira, formatSignedNaira } from '@/src/utils/money';
 import { formatDate } from '@/src/utils/dates';
 import { statusLabel, transactionTitle, transactionSubtitle } from '@/src/utils/format';
 import { StatusBadge } from './StatusBadge';
+import { useSensitiveReveal } from '@/src/features/accessibility/hooks/useSensitiveReveal';
+import { useAccessibilityLayer } from '@/src/features/accessibility/hooks/useAccessibilityLayer';
 import type { Transaction } from '@/src/types/models';
 
 export function TransactionRow({
@@ -20,6 +22,8 @@ export function TransactionRow({
   compact?: boolean;
 }) {
   const theme = useAppTheme();
+  const { touchHitSlop } = useAccessibilityLayer();
+  const reveal = useSensitiveReveal(`transaction-${transaction.id}`, 'Transaction details', 'transactionDetails');
   const isCredit = transaction.direction === 'credit' || transaction.transactionType === 'deposit';
   const isPending = transaction.status === 'pending_confirmation';
   const isUnsuccessful = transaction.status === 'failed' || transaction.status === 'cancelled';
@@ -47,9 +51,14 @@ export function TransactionRow({
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${transactionTitle(transaction)}, ${formatNaira(transaction.amount, currency)}, ${transactionSubtitle(transaction)}, ${statusLabel(transaction.status)}, ${formatDate(transaction.createdAt)}`}
+      accessibilityLabel={`${transactionTitle(transaction)}, ${reveal.safeValue(formatNaira(transaction.amount, currency), 'amount')}, ${reveal.safeValue(transactionSubtitle(transaction), 'transactionDetails')}, ${statusLabel(transaction.status)}, ${formatDate(transaction.createdAt)}`}
+      hitSlop={{ top: touchHitSlop, bottom: touchHitSlop, left: touchHitSlop, right: touchHitSlop }}
       android_ripple={{ color: theme.colors.primaryLight }}
-      style={({ pressed }) => [styles.row, compact && styles.rowCompact, { opacity: onPress && pressed ? 0.82 : 1 }]}
+      style={({ pressed }) => [
+        styles.row,
+        compact && styles.rowCompact,
+        { minHeight: Math.round((compact ? 72 : 92) * theme.layoutScale), opacity: onPress && pressed ? 0.82 : 1 }
+      ]}
     >
       <View
         style={[
@@ -77,12 +86,15 @@ export function TransactionRow({
             style={[styles.amount, { color: isCredit ? theme.colors.success : theme.colors.text, fontSize: theme.typography.body }]}
             numberOfLines={1}
           >
-            {formatSignedNaira(transaction.amount, transaction.direction ?? (isCredit ? 'credit' : 'debit'), currency)}
+            {reveal.safeValue(
+              formatSignedNaira(transaction.amount, transaction.direction ?? (isCredit ? 'credit' : 'debit'), currency),
+              'amount'
+            )}
           </Text>
         </View>
         {!compact ? (
           <Text style={[styles.subtitle, { color: theme.colors.textSecondary, fontSize: theme.typography.secondary }]} numberOfLines={1}>
-            {transactionSubtitle(transaction)}
+            {reveal.safeValue(transactionSubtitle(transaction), 'transactionDetails')}
           </Text>
         ) : null}
         <View style={[styles.meta, compact && styles.metaCompact]}>

@@ -9,12 +9,14 @@ const targetScores = { P: 66.7, O: 50, C: 100, S: 50, A: 100 };
 describe('MAM and MAS API', () => {
   let admin;
   let userToken;
+  let participantId;
 
   beforeAll(async () => {
     await startTestDb();
     await seedDimensions();
     admin = await createAdmin();
     const user = await register();
+    participantId = user.user.id;
     userToken = await login(user.email);
   });
 
@@ -78,6 +80,79 @@ describe('MAM and MAS API', () => {
     expect(stored.body.data.overallMAS).toBeNull();
   });
 
+  test('requires supporting evidence for every criterion score', async () => {
+    const created = await request(app)
+      .post('/api/v1/mas/assessments')
+      .set(authHeader(admin.token))
+      .send({ assessmentName: 'Evidence verification', assessedVersion: 'v1' });
+    const assessmentId = created.body.data.id;
+
+    const missing = await request(app)
+      .post(`/api/v1/mas/assessments/${assessmentId}/scores`)
+      .set(authHeader(admin.token))
+      .send({ scores: [{ criterionCode: 'P01', score: 80 }] });
+    expect(missing.status).toBe(400);
+
+    const blank = await request(app)
+      .post(`/api/v1/mas/assessments/${assessmentId}/scores`)
+      .set(authHeader(admin.token))
+      .send({ scores: [{ criterionCode: 'P01', score: 80, evidence: '   ' }] });
+    expect(blank.status).toBe(400);
+
+    const stored = await request(app).get(`/api/v1/mas/assessments/${assessmentId}`).set(authHeader(admin.token));
+    expect(stored.body.data.criterionScores).toHaveLength(0);
+  });
+
+  test('validates evaluation session ownership, status and MAS linkage', async () => {
+    const started = await request(app)
+      .post('/api/v1/evaluation/sessions')
+      .set(authHeader(admin.token))
+      .send({ participantUserId: participantId });
+    expect(started.status).toBe(201);
+    const sessionId = started.body.data.id;
+
+    const created = await request(app)
+      .post('/api/v1/mas/assessments')
+      .set(authHeader(admin.token))
+      .send({ assessmentName: 'Session linked assessment', assessedVersion: 'v1', evaluationSessionId: sessionId });
+    expect(created.status).toBe(201);
+    expect(created.body.data.evaluationSessionId).toBe(sessionId);
+    expect(created.body.data.participantCode).toBe(started.body.data.participantCode);
+
+    const duplicate = await request(app)
+      .post('/api/v1/mas/assessments')
+      .set(authHeader(admin.token))
+      .send({ assessmentName: 'Duplicate session assessment', assessedVersion: 'v1', evaluationSessionId: sessionId });
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.code).toBe('SESSION_MAS_EXISTS');
+
+    const otherAdmin = await createAdmin();
+    const foreign = await request(app)
+      .post('/api/v1/mas/assessments')
+      .set(authHeader(otherAdmin.token))
+      .send({ assessmentName: 'Foreign session assessment', assessedVersion: 'v1', evaluationSessionId: sessionId });
+    expect(foreign.status).toBe(403);
+    expect(foreign.body.code).toBe('SESSION_OWNER_MISMATCH');
+
+    const second = await request(app)
+      .post('/api/v1/evaluation/sessions')
+      .set(authHeader(admin.token))
+      .send({ participantUserId: participantId });
+    expect(second.status).toBe(201);
+    const completedSession = await request(app)
+      .post(`/api/v1/evaluation/sessions/${second.body.data.id}/complete`)
+      .set(authHeader(admin.token))
+      .send({});
+    expect(completedSession.status).toBe(200);
+
+    const afterCompletion = await request(app)
+      .post('/api/v1/mas/assessments')
+      .set(authHeader(admin.token))
+      .send({ assessmentName: 'Completed session assessment', assessedVersion: 'v1', evaluationSessionId: second.body.data.id });
+    expect(afterCompletion.status).toBe(409);
+    expect(afterCompletion.body.code).toBe('SESSION_COMPLETED');
+  });
+
   test('calculates the illustrative MAS of approximately 70.84 when complete', async () => {
     const criteria = await AccessibilityCriterion.find().lean();
     const created = await request(app)
@@ -124,7 +199,7 @@ describe('MAM and MAS API', () => {
     await request(app)
       .post(`/api/v1/mas/assessments/${assessmentId}/scores`)
       .set(authHeader(admin.token))
-      .send({ scores: criteria.map((criterion) => ({ criterionCode: criterion.code, score: targetScores[criterion.dimensionCode] })) });
+      .send({ scores: criteria.map((criterion) => ({ criterionCode: criterion.code, score: targetScores[criterion.dimensionCode], evidence: `Observed ${criterion.code}` })) });
 
     const completed = await request(app)
       .post(`/api/v1/mas/assessments/${assessmentId}/complete`)
@@ -177,6 +252,7 @@ describe('MAM and MAS API', () => {
       .set(authHeader(admin.token))
       .send({ assessmentName: 'Snapshot verification', assessedVersion: 'v1' });
     const assessmentId = created.body.data.id;
+    const originalSnapshot = created.body.data.criteriaSnapshot;
 
     const original = await AccessibilityCriterion.findOne({ code: 'P01' });
     await AccessibilityCriterion.updateOne({ code: 'P01' }, { $set: { name: 'Changed after assessment', isActive: false } });
@@ -184,8 +260,9 @@ describe('MAM and MAS API', () => {
     const saved = await request(app)
       .post(`/api/v1/mas/assessments/${assessmentId}/scores`)
       .set(authHeader(admin.token))
-      .send({ scores: criteria.map((criterion) => ({ criterionCode: criterion.code, score: targetScores[criterion.dimensionCode] })) });
+      .send({ scores: criteria.map((criterion) => ({ criterionCode: criterion.code, score: targetScores[criterion.dimensionCode], evidence: `Observed ${criterion.code}` })) });
     expect(saved.status).toBe(200);
+    expect(saved.body.data.criteriaSnapshot).toEqual(originalSnapshot);
 
     const completed = await request(app)
       .post(`/api/v1/mas/assessments/${assessmentId}/complete`)
@@ -193,6 +270,7 @@ describe('MAM and MAS API', () => {
       .send({});
     expect(completed.status).toBe(200);
     expect(completed.body.data.overallMAS).toBeCloseTo(70.84, 2);
+    expect(completed.body.data.criteriaSnapshot).toEqual(originalSnapshot);
 
     await AccessibilityCriterion.updateOne(
       { code: 'P01' },

@@ -285,7 +285,7 @@ Editable fields, with validation ranges:
 | `highContrastEnabled` | boolean | `false` |
 | `textScale` | number 1-2 | `1` |
 | `simplifiedNavigation` | boolean | `false` |
-| `preferredAccessibilityMode` | `balanced`, `voice_first`, `vibration_first`, `high_contrast`, `simplified` | `balanced` |
+| `preferredAccessibilityMode` | `balanced`, `voice_first`, `vibration_first`, `high_contrast`, `simplified`, `custom` | `balanced` |
 
 `voiceGuidanceEnabled` controls all app-initiated announcements. `financialAnnouncementsEnabled` additionally controls balances, amounts, fees and total debits; privacy mode replaces those values with a generic hidden-information message. Transfer reviews now expose `recipientBankName`, `feeKobo` and `totalDebitKobo` from the reviewed transaction so the mobile app never calculates money movements itself.
 
@@ -328,13 +328,22 @@ An assessment with any missing criterion in its saved snapshot cannot be complet
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
 | GET | `/api/v1/evaluation/tasks` | user | Active task definitions |
-| GET | `/api/v1/evaluation/attempts/:id` | user | Retrieve one of the user's task attempts |
-| POST | `/api/v1/evaluation/tasks/:taskId/start` | user | Start a task attempt |
-| POST | `/api/v1/evaluation/tasks/:taskId/complete` | user | Complete a task attempt |
+| GET | `/api/v1/evaluation/sus/questions` | user | Standard SUS question definitions |
+| GET | `/api/v1/evaluation/sus` | user | SUS submissions visible to the caller |
 | POST | `/api/v1/evaluation/sus` | user | Submit a 10-item SUS questionnaire |
+| GET | `/api/v1/evaluation/sessions` | user | Evaluation sessions visible to the caller |
+| GET | `/api/v1/evaluation/sessions/:id` | user | One evaluation session |
+| POST | `/api/v1/evaluation/sessions` | admin | Start a researcher-led session |
+| POST | `/api/v1/evaluation/sessions/:id/complete` | admin | Complete a researcher-led session |
+| GET | `/api/v1/evaluation/attempts` | user | Task attempts visible to the caller |
+| GET | `/api/v1/evaluation/attempts/:id` | user | Retrieve one task attempt |
+| POST | `/api/v1/evaluation/tasks/:taskId/start` | user/admin | Start a task attempt |
+| POST | `/api/v1/evaluation/tasks/:taskId/complete` | user/admin | Complete or abandon a task attempt |
 | GET | `/api/v1/evaluation/reports` | admin | Aggregated research report |
 
 Start body (optional): `{ "participantCode": "P-001" }`. If omitted, a pseudonymous code derived from the user ID is used. The first supplied code is bound to that authenticated account; later attempts or SUS submissions must use the same code or omit it. Another user cannot claim the same code. Task attempts are owned by the authenticated user; cross-user completion or retrieval returns `404`.
+
+Admin callers may supply `participantUserId` to run an evaluation on behalf of a participant. Sessions link MAS assessments, SUS submissions and task attempts so one study visit can be reported as a single record. A session can have only one SUS submission; a completed session cannot be reopened.
 
 Complete body:
 
@@ -353,6 +362,7 @@ SUS body:
 ```json
 {
   "participantCode": "P-001",
+  "evaluationSessionId": "<optional session id>",
   "responses": [5, 1, 4, 2, 4, 2, 5, 1, 4, 2]
 }
 ```
@@ -380,6 +390,11 @@ All routes below require an admin token.
 | GET | `/api/v1/admin/evaluation/tasks` | All task definitions |
 | GET | `/api/v1/admin/evaluation/attempts` | All task attempts (`page`, `limit`, `participantCode`, `taskId`) |
 | GET | `/api/v1/admin/evaluation/attempts/:id` | One task attempt |
+| GET | `/api/v1/admin/evaluation/participants` | Distinct pseudonymous participant codes |
+| GET | `/api/v1/admin/evaluation/sessions` | All sessions (`participantCode`, `status`, `from`, `to`) |
+| GET | `/api/v1/admin/evaluation/sessions/:id` | One session with linked artifacts |
+| GET | `/api/v1/admin/evaluation/sus` | All SUS submissions |
+| GET | `/api/v1/admin/evaluation/export?format=json\|csv` | Complete pseudonymous research export |
 
 Weights body (must total exactly 1.00):
 
@@ -408,11 +423,12 @@ P=66.7 (0.20), O=50 (0.20), C=100 (0.20), S=50 (0.25), A=100 (0.15)
 MAS = 13.34 + 10 + 20 + 12.5 + 15 = 70.84
 ```
 
-Each assessment stores immutable `weightsUsed`, criteria and dimension snapshots. Updating future weights, criteria or dimensions through the admin API does not change historical results. The engine also returns all five dimension scores, each weighted contribution, the highest and lowest dimensions and criteria scoring below 60. Scores must be backed by evidence from each criterion's declared assessment method; the system never generates assessment results automatically.
+Each assessment stores immutable `weightsUsed`, criteria and dimension snapshots. Updating future weights, criteria or dimensions through the admin API does not change historical results. The engine also returns all five dimension scores, each weighted contribution, the highest and lowest dimensions and criteria scoring below 60. Scores must be backed by evidence from each criterion's declared assessment method; the system never generates assessment results automatically. The researcher-facing anchor and evidence standard is documented in `mobile/docs/mas-scoring-rubric.md`.
 
 ## Research evaluation metrics
 
 - **Task success rate** = successful attempts / completed valid attempts × 100
+- **Abandoned attempts** are recorded with `status: abandoned` and `outcome: abandoned`, but excluded from success-rate and average-time calculations
 - **Average completion time** = mean completion time of successful attempts only; `timedAttemptsIncluded` reports how many attempts were averaged
 - **SUS** = standard 10 questions, odd items `response - 1`, even items `5 - response`, sum × 2.5 (0-100)
 - **MAS** = latest completed assessment, or `null` when none exists
@@ -431,7 +447,9 @@ cd mobile && npm test   # guidance decision and money-to-speech unit tests
 
 Integration tests use an in-memory MongoDB replica set, so no external database service is needed. On the first run, `mongodb-memory-server` downloads a MongoDB binary; subsequent runs use the cached binary.
 
-Test coverage includes registration, duplicate email, login/invalid password, protected routes, account and balance retrieval, integer-kobo conversion and amount validation, simulated transfer lifecycle, fractional transfers, insufficient funds, inactive recipients, idempotency-key reuse, concurrent confirmation, atomic rollback, duplicate confirmation, transaction ownership, accessibility preferences, MAS formula and completeness checks, criteria snapshots, admin-only assessment data, historical weight preservation, task ownership, task metrics and SUS scoring.
+Test coverage includes registration, duplicate email, login/invalid password, protected routes, account and balance retrieval, integer-kobo conversion and amount validation, simulated transfer lifecycle, fractional transfers, insufficient funds, inactive recipients, idempotency-key reuse, concurrent confirmation, atomic rollback, duplicate confirmation, transaction ownership, accessibility preferences, custom accessibility mode, MAS formula and completeness checks, mandatory evidence, criteria snapshots, admin-only assessment data, historical weight preservation, task ownership, task metrics, duplicate task/SUS attempts, researcher session linking, participant-code filtering, de-identified export, abandonment and research export.
+
+Current verification status: backend 11 suites / 63 tests passed, backend lint passed for 79 JavaScript files, mobile typecheck/lint passed, mobile 39/39 tests passed and mobile web export passed. See `mobile/docs/correction-verification-report.md` for the automated, component-tested, manually device-tested and NOT VERIFIED evidence categories. Native TalkBack/VoiceOver results remain **NOT VERIFIED**.
 
 ## Postman collection
 

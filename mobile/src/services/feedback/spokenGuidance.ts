@@ -15,6 +15,7 @@ export interface GuidancePolicy {
   privacyMode: boolean;
   voiceSpeed: number;
   screenReaderEnabled: boolean;
+  simplifiedNavigation?: boolean;
 }
 
 export interface GuidanceRequest {
@@ -22,7 +23,10 @@ export interface GuidanceRequest {
   kind?: GuidanceKind;
   financial?: boolean;
   sensitive?: boolean;
+  privacyFallback?: string;
+  privacyOverride?: boolean;
   highPriority?: boolean;
+  critical?: boolean;
   force?: boolean;
   key?: string;
   haptic?: GuidanceHaptic;
@@ -38,11 +42,26 @@ export interface GuidanceDecision {
   haptic?: GuidanceHaptic;
   dedupeKey: string;
   debounceMs: number;
+  critical: boolean;
 }
 
 export interface LastAnnouncement {
   key: string;
   at: number;
+}
+
+export function resolveVoicePreview({
+  voiceGuidanceEnabled,
+  screenReaderEnabled
+}: {
+  voiceGuidanceEnabled: boolean;
+  screenReaderEnabled: boolean;
+}): { shouldAnnounce: boolean; useScreenReader: boolean; useSpeech: boolean } {
+  return {
+    shouldAnnounce: voiceGuidanceEnabled,
+    useScreenReader: voiceGuidanceEnabled && screenReaderEnabled,
+    useSpeech: voiceGuidanceEnabled && !screenReaderEnabled
+  };
 }
 
 const ONES = [
@@ -126,7 +145,8 @@ export function formatAccountNumberForSpeech(accountNumber: string): string {
   return accountNumber.replace(/\D/g, '').split('').join(' ');
 }
 
-export function buildScreenGuidance(title: string, purpose: string, primaryAction?: string): string {
+export function buildScreenGuidance(title: string, purpose: string, primaryAction?: string, simplified = false): string {
+  if (simplified) return `${title}.${primaryAction ? ` ${primaryAction}.` : ''}`;
   return `${title}. ${purpose}${primaryAction ? ` Primary action: ${primaryAction}.` : ''}`;
 }
 
@@ -139,23 +159,94 @@ export function resolveGuidance(
   const message = request.message.trim();
   const financial = request.financial || request.kind === 'financial';
   const sensitive = request.sensitive || request.kind === 'sensitive' || (financial && policy.privacyMode);
-  const text = sensitive && policy.privacyMode ? 'Sensitive information hidden.' : message;
-  const dedupeKey = request.key || text;
+  const hiddenForPrivacy = sensitive && policy.privacyMode && !request.privacyOverride;
+  const text = hiddenForPrivacy ? request.privacyFallback ?? 'Sensitive information hidden.' : message;
+  const dedupeKey = request.key || message;
   const debounceMs = request.highPriority ? 0 : request.kind === 'navigation' ? 900 : 1200;
   const blocked =
     !message ||
-    !policy.voiceGuidanceEnabled ||
-    (financial && !policy.financialAnnouncementsEnabled) ||
     Boolean(last && last.key === dedupeKey && now - last.at < debounceMs && !request.force);
+  const voiceAllowed =
+    (request.forceSpeech || policy.voiceGuidanceEnabled) && (!financial || policy.financialAnnouncementsEnabled);
+  const useScreenReader = !blocked && voiceAllowed && policy.screenReaderEnabled && !request.forceSpeech;
+  const useSpeech = !blocked && voiceAllowed && (request.forceSpeech || !policy.screenReaderEnabled);
+  const haptic = blocked ? undefined : request.haptic;
 
   return {
-    shouldAnnounce: !blocked,
+    shouldAnnounce: !blocked && (useScreenReader || useSpeech || Boolean(haptic)),
     text,
-    useScreenReader: !blocked && policy.screenReaderEnabled && !request.forceSpeech,
-    useSpeech: !blocked && (request.forceSpeech || !policy.screenReaderEnabled),
+    useScreenReader,
+    useSpeech,
     rate: Math.max(0.5, Math.min(2, Number.isFinite(policy.voiceSpeed) ? policy.voiceSpeed : 1)),
-    haptic: request.haptic,
+    haptic,
     dedupeKey,
-    debounceMs
+    debounceMs,
+    critical: Boolean(request.critical)
   };
+}
+
+export interface TransferReadbackInput {
+  recipientName: string;
+  recipientAccountNumber: string;
+  recipientBankName?: string;
+  amountKobo: number;
+  feeKobo?: number;
+  totalDebitKobo?: number;
+  narration?: string;
+  reference?: string;
+  currency?: string;
+  privacyProtected: boolean;
+  revealed: boolean;
+}
+
+export interface TransferReadbackMessages {
+  recipient: string;
+  accountNumber: string;
+  amount: string;
+  narration: string;
+}
+
+const DEFAULT_READBACK_MESSAGES: TransferReadbackMessages = {
+  recipient: 'Recipient details hidden for privacy.',
+  accountNumber: 'Your account number is protected.',
+  amount: 'Transaction amount hidden for privacy.',
+  narration: 'Description hidden for privacy.'
+};
+
+export function buildTransferReadback(
+  input: TransferReadbackInput,
+  messages: TransferReadbackMessages = DEFAULT_READBACK_MESSAGES
+): string {
+  const hidden = input.privacyProtected && !input.revealed;
+  const currency = input.currency ?? 'NGN';
+  const feeKobo = input.feeKobo ?? 0;
+  const totalDebitKobo = input.totalDebitKobo ?? input.amountKobo;
+  const parts = ['Please review your transfer.'];
+
+  if (hidden) {
+    parts.push(messages.recipient);
+  } else {
+    parts.push(`Recipient: ${input.recipientName}.`);
+    if (input.recipientBankName) parts.push(`Bank: ${input.recipientBankName}.`);
+    parts.push(`Account number: ${formatAccountNumberForSpeech(input.recipientAccountNumber)}.`);
+  }
+
+  parts.push(
+    hidden
+      ? messages.amount
+      : `Amount: ${formatKoboForSpeech(input.amountKobo, currency)}.`
+  );
+
+  if (input.narration) {
+    parts.push(hidden ? messages.narration : `Narration: ${input.narration}.`);
+  }
+
+  if (!hidden) {
+    parts.push(`Transfer fee: ${formatKoboForSpeech(feeKobo, currency)}.`);
+    parts.push(`Total debit: ${formatKoboForSpeech(totalDebitKobo, currency)}.`);
+  }
+
+  if (!hidden && input.reference) parts.push(`Reference: ${input.reference}.`);
+  parts.push('Please confirm the transaction or cancel.');
+  return parts.join(' ');
 }

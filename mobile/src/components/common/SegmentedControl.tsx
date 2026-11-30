@@ -1,10 +1,12 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/src/components/common/AppText';
+import { useAccessibilityLayer } from '@/src/features/accessibility/hooks/useAccessibilityLayer';
 import { useAppTheme } from '@/src/theme/ThemeProvider';
 
 export interface SegmentOption<T extends string> {
   label: string;
   value: T;
+  accessibilityLabel?: string;
 }
 
 export function SegmentedControl<T extends string>({
@@ -19,6 +21,7 @@ export function SegmentedControl<T extends string>({
   label: string;
 }) {
   const theme = useAppTheme();
+  const { touchHitSlop } = useAccessibilityLayer();
   return (
     <View
       style={[styles.container, { backgroundColor: theme.colors.surfaceMuted, borderColor: theme.colors.border }]}
@@ -32,14 +35,16 @@ export function SegmentedControl<T extends string>({
             key={option.value}
             onPress={() => onChange(option.value)}
             accessibilityRole="radio"
-            accessibilityLabel={option.label}
+            accessibilityLabel={option.accessibilityLabel ?? option.label}
             accessibilityState={{ selected: active }}
+            hitSlop={{ top: touchHitSlop, bottom: touchHitSlop, left: touchHitSlop, right: touchHitSlop }}
             style={[
               styles.segment,
+              { minHeight: Math.round(40 * theme.layoutScale) },
               active && { backgroundColor: theme.colors.surface, ...theme.shadows.card }
             ]}
           >
-            <Text style={[styles.label, { color: active ? theme.colors.primary : theme.colors.textSecondary }]}>
+            <Text style={[styles.label, { color: active ? theme.colors.primary : theme.colors.textSecondary, fontSize: theme.typography.secondary }]}>
               {option.label}
             </Text>
           </Pressable>

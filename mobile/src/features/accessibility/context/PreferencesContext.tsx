@@ -27,6 +27,10 @@ export const DEFAULT_PREFERENCES: AccessibilityPreferences = {
 interface PreferencesContextValue {
   preferences: AccessibilityPreferences;
   loading: boolean;
+  privacyProtected: boolean;
+  revealedScopes: Record<string, boolean>;
+  setScopeRevealed: (scope: string, revealed: boolean) => void;
+  clearRevealedScopes: () => void;
   updatePreference: (update: PreferenceUpdate) => Promise<ApiSuccess<AccessibilityPreferences> | null>;
   resetAllPreferences: () => Promise<ApiSuccess<AccessibilityPreferences> | null>;
   lastError: string | null;
@@ -39,11 +43,15 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState<AccessibilityPreferences>(DEFAULT_PREFERENCES);
   const [loading, setLoading] = useState(true);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [revealedScopes, setRevealedScopes] = useState<Record<string, boolean>>({});
+  const privacyProtected = loading || preferences.privacyMode;
 
   useEffect(() => {
     let active = true;
     if (status !== 'signedIn') {
       setPreferences(DEFAULT_PREFERENCES);
+      setLastError(null);
+      setRevealedScopes({});
       setLoading(false);
       return;
     }
@@ -65,6 +73,18 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     };
   }, [status]);
 
+  useEffect(() => {
+    if (privacyProtected) setRevealedScopes({});
+  }, [privacyProtected]);
+
+  const setScopeRevealed = useCallback((scope: string, revealed: boolean) => {
+    setRevealedScopes((current) => ({ ...current, [scope]: revealed }));
+  }, []);
+
+  const clearRevealedScopes = useCallback(() => {
+    setRevealedScopes({});
+  }, []);
+
   const updatePreference = useCallback(async (update: PreferenceUpdate) => {
     const previous = preferences;
     setPreferences((current) => ({ ...current, ...update }));
@@ -82,6 +102,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 
   const resetAllPreferences = useCallback(async () => {
     setLastError(null);
+    clearRevealedScopes();
     try {
       const response = await resetPreferencesRequest();
       if (response.data) setPreferences(response.data);
@@ -90,11 +111,31 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       setLastError(toApiError(error).message);
       return null;
     }
-  }, []);
+  }, [clearRevealedScopes]);
 
   const value = useMemo<PreferencesContextValue>(
-    () => ({ preferences, loading, updatePreference, resetAllPreferences, lastError }),
-    [preferences, loading, updatePreference, resetAllPreferences, lastError]
+    () => ({
+      preferences,
+      loading,
+      privacyProtected,
+      revealedScopes,
+      setScopeRevealed,
+      clearRevealedScopes,
+      updatePreference,
+      resetAllPreferences,
+      lastError
+    }),
+    [
+      preferences,
+      loading,
+      privacyProtected,
+      revealedScopes,
+      setScopeRevealed,
+      clearRevealedScopes,
+      updatePreference,
+      resetAllPreferences,
+      lastError
+    ]
   );
 
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;

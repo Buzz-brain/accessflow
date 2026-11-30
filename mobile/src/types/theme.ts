@@ -59,6 +59,8 @@ export interface ThemeRadius {
 export interface Theme {
   mode: ThemeMode;
   highContrast: boolean;
+  textScale: number;
+  layoutScale: number;
   colors: ThemeColors;
   typography: ThemeTypography;
   spacing: ThemeSpacing;

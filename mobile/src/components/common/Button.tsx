@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Text } from '@/src/components/common/AppText';
 import type { LucideIcon } from 'lucide-react-native';
+import { useAccessibilityLayer } from '@/src/features/accessibility/hooks/useAccessibilityLayer';
 import { useAppTheme } from '@/src/theme/ThemeProvider';
 
 type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
@@ -33,6 +34,7 @@ export function Button({
   style
 }: ButtonProps) {
   const theme = useAppTheme();
+  const { touchHitSlop } = useAccessibilityLayer();
   const isDisabled = disabled || loading;
   const palette = {
     primary: { bg: theme.colors.primary, fg: theme.colors.textOnPrimary, border: theme.colors.primary },
@@ -54,7 +56,7 @@ export function Button({
       accessibilityLabel={label}
       accessibilityHint={hint}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
-      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+      hitSlop={{ top: touchHitSlop, bottom: touchHitSlop, left: touchHitSlop, right: touchHitSlop }}
       android_ripple={{ color: variant === 'primary' ? 'rgba(255,255,255,0.22)' : theme.colors.primaryLight }}
         style={({ pressed }) => [
           styles.button,
@@ -62,11 +64,11 @@ export function Button({
           {
             backgroundColor: palette.bg,
             borderColor: palette.border,
-            minHeight: size === 'compact' ? 38 : size === 'large' ? 52 : 54,
+            minHeight: Math.round((size === 'compact' ? 38 : size === 'large' ? 52 : 54) * theme.layoutScale),
             borderRadius: theme.radius.pill,
             opacity: isDisabled ? 0.5 : pressed ? 0.9 : 1,
             alignSelf: fullWidth ? 'stretch' : 'flex-start',
-            paddingHorizontal: size === 'compact' ? 14 : fullWidth ? 20 : 24
+            paddingHorizontal: Math.round((size === 'compact' ? 14 : fullWidth ? 20 : 24) * theme.layoutScale)
           },
           style
         ]}

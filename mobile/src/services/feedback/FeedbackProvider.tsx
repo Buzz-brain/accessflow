@@ -3,21 +3,29 @@ import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { usePreferences } from '@/src/features/accessibility/context/PreferencesContext';
+import { isSimplifiedGuidance } from '@/src/features/accessibility/mam/mamAccessibilityRegistry';
 import type { AccessibilityFeedback, FeedbackType } from '@/src/types/api';
 import {
   buildScreenGuidance,
   resolveGuidance,
+  resolveVoicePreview,
   type GuidanceHaptic,
   type GuidanceKind,
   type LastAnnouncement
 } from '@/src/services/feedback/spokenGuidance';
+import { SpeechQueue, type QueuedSpeech } from '@/src/services/feedback/speechQueue';
+
+export type SpeechState = 'idle' | 'speaking' | 'paused';
 
 interface AnnounceOptions {
   type?: FeedbackType;
   kind?: GuidanceKind;
   financial?: boolean;
   sensitive?: boolean;
+  privacyFallback?: string;
+  privacyOverride?: boolean;
   highPriority?: boolean;
+  critical?: boolean;
   force?: boolean;
   key?: string;
   haptic?: GuidanceHaptic;
@@ -32,7 +40,14 @@ interface FeedbackContextValue {
   announceFinancial: (message: string, options?: Omit<AnnounceOptions, 'financial' | 'kind'>) => void;
   announceProgress: (message: string) => void;
   stopSpeech: () => void;
+  cancelSpeech: () => void;
+  replaySpeech: () => boolean;
+  pauseSpeech: () => boolean;
+  resumeSpeech: () => boolean;
+  speechState: SpeechState;
+  isSpeaking: boolean;
   previewVoice: () => void;
+  previewHaptic: () => void;
 }
 
 const FeedbackContext = createContext<FeedbackContextValue | null>(null);
@@ -50,11 +65,15 @@ const hapticForFeedbackType = (type?: FeedbackType): GuidanceHaptic => {
 };
 
 export function FeedbackProvider({ children }: { children: ReactNode }) {
-  const { preferences } = usePreferences();
+  const { preferences, loading: preferencesLoading } = usePreferences();
   const [screenReaderEnabled, setScreenReaderEnabled] = useState(false);
+  const [speechState, setSpeechState] = useState<SpeechState>('idle');
   const lastAnnouncement = useRef<LastAnnouncement | null>(null);
   const speechUnlocked = useRef(Platform.OS !== 'web');
-  const pendingSpeech = useRef<{ text: string; rate: number } | null>(null);
+  const speechGeneration = useRef(0);
+  const speakItemRef = useRef<(item: QueuedSpeech) => void>(() => undefined);
+  const queue = useMemo(() => new SpeechQueue(), []);
+  const simplifiedNavigation = isSimplifiedGuidance(preferences);
 
   useEffect(() => {
     let active = true;
@@ -75,24 +94,53 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const speakNow = useCallback((text: string, rate: number) => {
-    void Speech.stop();
-    void Speech.speak(text, {
-      language: Platform.OS === 'web' ? 'en-US' : 'en-NG',
-      rate,
-      pitch: Platform.OS === 'ios' ? 1 : 1.02
-    });
-  }, []);
+  const advanceQueue = useCallback(() => {
+    const next = queue.complete();
+    if (next) speakItemRef.current(next);
+    else setSpeechState('idle');
+  }, [queue]);
 
-  const speak = useCallback(
-    (text: string, rate: number) => {
-      if (!speechUnlocked.current) {
-        pendingSpeech.current = { text, rate };
-        return;
-      }
-      speakNow(text, rate);
+  const speakItem = useCallback(
+    (item: QueuedSpeech) => {
+      const generation = speechGeneration.current + 1;
+      speechGeneration.current = generation;
+      setSpeechState('speaking');
+      void Speech.speak(item.text, {
+        language: Platform.OS === 'web' ? 'en-US' : 'en-NG',
+        rate: item.rate,
+        pitch: Platform.OS === 'ios' ? 1 : 1.02,
+        onStart: () => {
+          if (generation === speechGeneration.current) setSpeechState('speaking');
+        },
+        onDone: () => {
+          if (generation === speechGeneration.current) advanceQueue();
+        },
+        onStopped: () => {
+          if (generation === speechGeneration.current) advanceQueue();
+        },
+        onError: () => {
+          if (generation === speechGeneration.current) advanceQueue();
+        }
+      });
     },
-    [speakNow]
+    [advanceQueue]
+  );
+
+  useEffect(() => {
+    speakItemRef.current = speakItem;
+  }, [speakItem]);
+
+  const queueSpeech = useCallback(
+    (text: string, rate: number, critical: boolean, source: string) => {
+      const queued = queue.enqueue({ text, rate, priority: critical ? 'critical' : 'standard', source });
+      if (!queued) return false;
+      if (speechUnlocked.current) {
+        const next = queue.next();
+        if (next) speakItemRef.current(next);
+      }
+      return true;
+    },
+    [queue]
   );
 
   useEffect(() => {
@@ -101,9 +149,8 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     const unlock = () => {
       speechUnlocked.current = true;
       void Speech.resume();
-      const pending = pendingSpeech.current;
-      pendingSpeech.current = null;
-      if (pending) speakNow(pending.text, pending.rate);
+      const next = queue.next();
+      if (next) speakItemRef.current(next);
     };
     const options: AddEventListenerOptions = { capture: true, once: true };
 
@@ -114,7 +161,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('pointerdown', unlock, options);
       window.removeEventListener('keydown', unlock, options);
     };
-  }, [speakNow]);
+  }, [queue]);
 
   const vibrate = useCallback(
     (kind: GuidanceHaptic) => {
@@ -126,16 +173,14 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
             ? Haptics.ImpactFeedbackStyle.Medium
             : Haptics.ImpactFeedbackStyle.Heavy;
 
-      if (kind === 'selection') {
+      if (kind === 'selection' && preferences.vibrationIntensity <= 33) {
         void Haptics.selectionAsync();
         return;
       }
-      if (kind === 'error') {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        return;
-      }
-      if (kind === 'success') {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if ((kind === 'error' || kind === 'success') && preferences.vibrationIntensity >= 67) {
+        void Haptics.notificationAsync(
+          kind === 'error' ? Haptics.NotificationFeedbackType.Error : Haptics.NotificationFeedbackType.Success
+        );
         return;
       }
       void Haptics.impactAsync(style);
@@ -144,8 +189,43 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   );
 
   const stopSpeech = useCallback(() => {
-    pendingSpeech.current = null;
+    speechGeneration.current += 1;
     void Speech.stop();
+    queue.stop();
+    setSpeechState('idle');
+  }, [queue]);
+
+  const cancelSpeech = useCallback(() => {
+    speechGeneration.current += 1;
+    void Speech.stop();
+    queue.cancel();
+    setSpeechState('idle');
+  }, [queue]);
+
+  const replaySpeech = useCallback(() => {
+    speechGeneration.current += 1;
+    void Speech.stop();
+    const replayItem = queue.replay();
+    if (!replayItem) {
+      setSpeechState('idle');
+      return false;
+    }
+    if (speechUnlocked.current) speakItemRef.current(replayItem);
+    return true;
+  }, [queue]);
+
+  const pauseSpeech = useCallback(() => {
+    if (Platform.OS === 'android') return false;
+    void Speech.pause();
+    setSpeechState('paused');
+    return true;
+  }, []);
+
+  const resumeSpeech = useCallback(() => {
+    if (Platform.OS === 'android') return false;
+    void Speech.resume();
+    setSpeechState('speaking');
+    return true;
   }, []);
 
   const announce = useCallback(
@@ -157,7 +237,10 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
           kind: options.kind ?? kindForFeedbackType(options.type),
           financial: options.financial,
           sensitive: options.sensitive,
+          privacyFallback: options.privacyFallback,
+          privacyOverride: options.privacyOverride,
           highPriority: options.highPriority,
+          critical: options.critical,
           force: options.force,
           key: options.key,
           haptic: options.haptic ?? hapticForFeedbackType(options.type),
@@ -166,9 +249,10 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         {
           voiceGuidanceEnabled: preferences.voiceGuidanceEnabled,
           financialAnnouncementsEnabled: preferences.financialAnnouncementsEnabled,
-          privacyMode: preferences.privacyMode,
+          privacyMode: preferences.privacyMode || preferencesLoading,
           voiceSpeed: preferences.voiceSpeed,
-          screenReaderEnabled
+          screenReaderEnabled,
+          simplifiedNavigation
         },
         lastAnnouncement.current,
         now
@@ -178,7 +262,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       lastAnnouncement.current = { key: decision.dedupeKey, at: now };
 
       if (decision.useScreenReader) void AccessibilityInfo.announceForAccessibility(decision.text);
-      if (decision.useSpeech) speak(decision.text, decision.rate);
+      if (decision.useSpeech) queueSpeech(decision.text, decision.rate, decision.critical, decision.dedupeKey);
       if (decision.haptic) vibrate(decision.haptic);
     },
     [
@@ -186,8 +270,10 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       preferences.privacyMode,
       preferences.voiceGuidanceEnabled,
       preferences.voiceSpeed,
+      preferencesLoading,
+      simplifiedNavigation,
       screenReaderEnabled,
-      speak,
+      queueSpeech,
       vibrate
     ]
   );
@@ -208,9 +294,12 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
 
   const announceScreen = useCallback(
     (title: string, purpose: string, primaryAction?: string) => {
-      announce(buildScreenGuidance(title, purpose, primaryAction), { kind: 'navigation', key: `screen:${title}` });
+      announce(buildScreenGuidance(title, purpose, primaryAction, simplifiedNavigation), {
+        kind: 'navigation',
+        key: `screen:${title}`
+      });
     },
-    [announce]
+    [announce, simplifiedNavigation]
   );
 
   const announceValidation = useCallback(
@@ -235,17 +324,26 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   );
 
   const previewVoice = useCallback(() => {
-    stopSpeech();
-    if (preferences.voiceGuidanceEnabled) {
-      speak(
-        'Voice guidance is on. AccessFlow will announce important banking updates.',
-        Math.max(0.5, Math.min(2, preferences.voiceSpeed))
-      );
+    const preview = resolveVoicePreview({
+      voiceGuidanceEnabled: preferences.voiceGuidanceEnabled,
+      screenReaderEnabled
+    });
+    if (!preview.shouldAnnounce) {
+      stopSpeech();
+      vibrate('selection');
+      return;
     }
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    }
-  }, [preferences.voiceGuidanceEnabled, preferences.voiceSpeed, speak, stopSpeech]);
+    announce('Voice guidance is on. AccessFlow will announce important banking updates.', {
+      key: 'voice-preview',
+      force: true,
+      highPriority: true,
+      haptic: 'selection'
+    });
+  }, [announce, preferences.voiceGuidanceEnabled, screenReaderEnabled, stopSpeech, vibrate]);
+
+  const previewHaptic = useCallback(() => {
+    vibrate('success');
+  }, [vibrate]);
 
   const value = useMemo<FeedbackContextValue>(
     () => ({
@@ -256,9 +354,31 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       announceFinancial,
       announceProgress,
       stopSpeech,
-      previewVoice
+      cancelSpeech,
+      replaySpeech,
+      pauseSpeech,
+      resumeSpeech,
+      speechState,
+      isSpeaking: speechState === 'speaking',
+      previewVoice,
+      previewHaptic
     }),
-    [announce, announceFeedback, announceScreen, announceValidation, announceFinancial, announceProgress, stopSpeech, previewVoice]
+    [
+      announce,
+      announceFeedback,
+      announceScreen,
+      announceValidation,
+      announceFinancial,
+      announceProgress,
+      stopSpeech,
+      cancelSpeech,
+      replaySpeech,
+      pauseSpeech,
+      resumeSpeech,
+      speechState,
+      previewVoice,
+      previewHaptic
+    ]
   );
 
   return <FeedbackContext.Provider value={value}>{children}</FeedbackContext.Provider>;

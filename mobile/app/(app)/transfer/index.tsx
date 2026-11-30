@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { Text } from '@/src/components/common/AppText';
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Text, scaleFontSize } from '@/src/components/common/AppText';
 import { useRouter } from 'expo-router';
 import { z } from 'zod';
 import { ArrowRight, CircleCheck, CircleX, ShieldCheck, TriangleAlert, X } from 'lucide-react-native';
@@ -15,15 +15,21 @@ import { TransferStepIndicator } from '@/src/components/banking/TransferStepIndi
 import { ReviewDetailsCard } from '@/src/components/banking/ReviewDetailsCard';
 import { AmountKeypad } from '@/src/components/banking/AmountKeypad';
 import { ProcessingOverlay } from '@/src/components/banking/ProcessingOverlay';
+import { PrivacyRevealButton } from '@/src/components/accessibility/PrivacyRevealButton';
+import { useSensitiveReveal } from '@/src/features/accessibility/hooks/useSensitiveReveal';
+import { useAccessibilityLayer } from '@/src/features/accessibility/hooks/useAccessibilityLayer';
+import { usePreferences } from '@/src/features/accessibility/context/PreferencesContext';
+import { isSimplifiedGuidance } from '@/src/features/accessibility/mam/mamAccessibilityRegistry';
 import { useAppTheme } from '@/src/theme/ThemeProvider';
 import { useAuth } from '@/src/features/auth/context/AuthContext';
 import { useFeedback } from '@/src/services/feedback/FeedbackProvider';
+import { PRIVACY_MESSAGES, privacySafeValue } from '@/src/services/privacy/privacyLabels';
 import { cancelTransfer, confirmTransfer, reviewTransfer } from '@/src/features/transactions/services/transaction.service';
 import { lookupRecipient } from '@/src/features/dashboard/services/account.service';
 import { toApiError, type ApiError } from '@/src/api/client';
 import { createIdempotencyKey } from '@/src/utils/ids';
 import { formatKobo, parseNairaInput } from '@/src/utils/money';
-import { formatKoboForSpeech } from '@/src/services/feedback/spokenGuidance';
+import { buildTransferReadback, formatKoboForSpeech } from '@/src/services/feedback/spokenGuidance';
 import { formatDateTime } from '@/src/utils/dates';
 import type { RecipientLookup, Transaction, TransferReviewData } from '@/src/types/models';
 
@@ -64,9 +70,32 @@ const getInitials = (name: string) =>
 
 export default function TransferScreen() {
   const theme = useAppTheme();
+  const { touchHitSlop } = useAccessibilityLayer();
   const router = useRouter();
   const { account, refreshAccount } = useAuth();
-  const { announce, announceFeedback, announceFinancial } = useFeedback();
+  const { preferences } = usePreferences();
+  const simplified = isSimplifiedGuidance(preferences);
+  const {
+    announce,
+    announceFeedback,
+    announceFinancial,
+    cancelSpeech,
+    replaySpeech,
+    stopSpeech,
+    pauseSpeech,
+    resumeSpeech,
+    speechState
+  } = useFeedback();
+  const amountReveal = useSensitiveReveal('transfer-amount', 'Transfer amount', 'amount');
+  const balanceReveal = useSensitiveReveal('transfer-balance', 'Available balance', 'balance');
+  const recipientReveal = useSensitiveReveal('transfer-recipient', 'Recipient details', 'recipient');
+  const reviewReveal = useSensitiveReveal('transfer-review-readback', 'Read-back details', 'transactionDetails');
+  const resultReveal = useSensitiveReveal('transfer-result', 'Transfer details', 'transactionDetails');
+  const amountRevealed = amountReveal.revealed;
+  const balanceRevealed = balanceReveal.revealed;
+  const recipientRevealed = recipientReveal.revealed;
+  const reviewRevealed = reviewReveal.revealed;
+  const resultRevealed = resultReveal.revealed;
   const [step, setStep] = useState<Step>('recipient');
   const [recipient, setRecipient] = useState('');
   const [recipientSelected, setRecipientSelected] = useState(false);
@@ -92,6 +121,7 @@ export default function TransferScreen() {
   const lookupSequence = useRef(0);
 
   const resetTransfer = useCallback(() => {
+    cancelSpeech();
     lookupSequence.current += 1;
     idempotencyKey.current = createIdempotencyKey();
     setRecipient('');
@@ -107,7 +137,7 @@ export default function TransferScreen() {
     setFailureMessage(null);
     setStep('recipient');
     submitting.current = false;
-  }, []);
+  }, [cancelSpeech]);
 
   useEffect(() => {
     const sequence = ++lookupSequence.current;
@@ -139,10 +169,19 @@ export default function TransferScreen() {
         setRecipientError(null);
         setRecipientMatch(response.data);
         setRecipientSelected(false);
-        announce(
-          `Recipient found: ${response.data.recipientName} at ${response.data.bankName}. Select the recipient below the account number to continue.`,
-          { highPriority: true, key: 'transfer:recipient:found' }
+        const recipientDetails = privacySafeValue(
+          `${response.data.recipientName} at ${response.data.bankName}`,
+          'recipient',
+          true,
+          recipientRevealed
         );
+        announce(`Recipient found: ${recipientDetails}. Select the recipient below the account number to continue.`, {
+          sensitive: true,
+          privacyFallback: `${PRIVACY_MESSAGES.recipient} Select the recipient below the account number to continue.`,
+          privacyOverride: recipientRevealed,
+          highPriority: true,
+          key: 'transfer:recipient:found'
+        });
       } catch (error) {
         if (sequence !== lookupSequence.current || controller.signal.aborted) return;
         const apiError = toApiError(error);
@@ -161,11 +200,11 @@ export default function TransferScreen() {
       controller.abort();
       clearTimeout(timeout);
     };
-  }, [recipient, ownAccountNumber, announce]);
+  }, [recipient, ownAccountNumber, announce, recipientRevealed]);
 
   useEffect(() => {
     if (step === 'recipient') {
-      announce('Step 1 of 4. Enter the ten digit recipient account number.', {
+      announce('Transfer money. Follow the steps. Step 1 of 4. Enter the ten digit recipient account number.', {
         kind: 'navigation',
         key: 'transfer:step:recipient'
       });
@@ -178,7 +217,16 @@ export default function TransferScreen() {
         key: 'transfer:step:amount'
       });
       if (account) {
-        announceFinancial(`Available balance is ${formatKoboForSpeech(account.balanceKobo, currency)}.`, {
+        const balanceText = privacySafeValue(
+          `Available balance is ${formatKoboForSpeech(account.balanceKobo, currency)}.`,
+          'balance',
+          true,
+          balanceRevealed
+        );
+        announceFinancial(balanceText, {
+          sensitive: true,
+          privacyFallback: PRIVACY_MESSAGES.balance,
+          privacyOverride: balanceRevealed,
           key: 'transfer:available:balance'
         });
       }
@@ -186,16 +234,32 @@ export default function TransferScreen() {
     }
 
     if (step === 'review' && reviewData) {
-      const feeKobo = reviewData.review.feeKobo ?? 0;
-      const totalDebitKobo = reviewData.review.totalDebitKobo ?? reviewData.review.amountKobo;
+      const review = reviewData.review;
       announce('Step 3 of 4. Review the details. No money has moved yet.', {
         kind: 'navigation',
         key: 'transfer:step:review'
       });
-      announceFinancial(
-        `Transfer fee ${formatKoboForSpeech(feeKobo, currency)}. Total debit ${formatKoboForSpeech(totalDebitKobo, currency)}.`,
-        { highPriority: true, key: 'transfer:review:totals' }
-      );
+      const readback = buildTransferReadback({
+        recipientName: review.recipientName,
+        recipientAccountNumber: review.recipientAccountNumber,
+        recipientBankName: review.recipientBankName,
+        amountKobo: review.amountKobo,
+        feeKobo: review.feeKobo,
+        totalDebitKobo: review.totalDebitKobo,
+        narration: review.narration,
+        reference: review.reference,
+        currency,
+        privacyProtected: reviewReveal.privacyProtected,
+        revealed: reviewRevealed
+      });
+      announceFinancial(readback, {
+        sensitive: true,
+        privacyOverride: true,
+        critical: true,
+        highPriority: true,
+        force: true,
+        key: 'transfer:readback'
+      });
       return;
     }
 
@@ -206,15 +270,32 @@ export default function TransferScreen() {
         force: true,
         key: 'transfer:success'
       });
-      announceFinancial(`${formatKoboForSpeech(resultTransaction.amountKobo, currency)} sent.`, {
-        highPriority: true,
-        key: 'transfer:success:amount'
-      });
-      if (resultTransaction.newBalanceKobo !== null) {
-        announceFinancial(`Your new balance is ${formatKoboForSpeech(resultTransaction.newBalanceKobo, currency)}.`, {
+      announceFinancial(
+        privacySafeValue(`${formatKoboForSpeech(resultTransaction.amountKobo, currency)} sent.`, 'amount', true, resultRevealed),
+        {
+          sensitive: true,
+          privacyFallback: PRIVACY_MESSAGES.amount,
+          privacyOverride: resultRevealed,
           highPriority: true,
-          key: 'transfer:success:balance'
-        });
+          key: 'transfer:success:amount'
+        }
+      );
+      if (resultTransaction.newBalanceKobo !== null) {
+        announceFinancial(
+          privacySafeValue(
+            `Your new balance is ${formatKoboForSpeech(resultTransaction.newBalanceKobo, currency)}.`,
+            'balance',
+            true,
+            resultRevealed
+          ),
+          {
+            sensitive: true,
+            privacyFallback: PRIVACY_MESSAGES.balance,
+            privacyOverride: resultRevealed,
+            highPriority: true,
+            key: 'transfer:success:balance'
+          }
+        );
       }
       return;
     }
@@ -227,7 +308,19 @@ export default function TransferScreen() {
         key: 'transfer:failure'
       });
     }
-  }, [step, account, currency, reviewData, resultTransaction, announce, announceFinancial]);
+  }, [
+    step,
+    account,
+    currency,
+    reviewData,
+    resultTransaction,
+    announce,
+    announceFinancial,
+    balanceRevealed,
+    reviewReveal.privacyProtected,
+    reviewRevealed,
+    resultRevealed
+  ]);
 
   const handleRecipientContinue = () => {
     const parsed = recipientSchema.safeParse({ recipientAccountNumber: recipient });
@@ -255,23 +348,42 @@ export default function TransferScreen() {
     }
     setRecipientError(null);
     setStep('amount');
-    announce('Enter the transfer amount.', { type: 'info' });
   };
 
   const handleSelectRecipient = () => {
     if (!recipientMatch) return;
     setRecipientSelected(true);
     setRecipientError(null);
-    announce(
-      `Recipient selected: ${recipientMatch.recipientName} at ${recipientMatch.bankName}.`,
-      { type: 'success', highPriority: true, key: 'transfer:recipient:selected' }
+    const recipientDetails = privacySafeValue(
+      `${recipientMatch.recipientName} at ${recipientMatch.bankName}`,
+      'recipient',
+      true,
+      recipientRevealed
     );
+    announce(`Recipient selected: ${recipientDetails}.`, {
+      type: 'success',
+      sensitive: true,
+      privacyFallback: `${PRIVACY_MESSAGES.recipient} Recipient selected.`,
+      privacyOverride: recipientRevealed,
+      highPriority: true,
+      key: 'transfer:recipient:selected'
+    });
+  };
+
+  const handleEditDetails = () => {
+    cancelSpeech();
+    setStep('amount');
   };
 
   const announceAmount = (value: string) => {
     const kobo = parseNairaInput(value);
     if (kobo) {
-      announceFinancial(`Amount ${formatKoboForSpeech(kobo, currency)}.`, { key: 'transfer:amount:entry' });
+      announceFinancial(privacySafeValue(`Amount ${formatKoboForSpeech(kobo, currency)}.`, 'amount', true, amountRevealed), {
+        sensitive: true,
+        privacyFallback: PRIVACY_MESSAGES.amount,
+        privacyOverride: amountRevealed,
+        key: 'transfer:amount:entry'
+      });
     }
   };
 
@@ -316,12 +428,23 @@ export default function TransferScreen() {
       if (!response.data) throw new Error('Transfer review was incomplete.');
       setReviewData(response.data);
       setStep('review');
-      announceFeedback(response.accessibilityFeedback, { sensitive: true, force: true });
+      announceFeedback(response.accessibilityFeedback, {
+        sensitive: true,
+        privacyFallback: PRIVACY_MESSAGES.transactionDetails,
+        privacyOverride: reviewRevealed,
+        force: true
+      });
     } catch (error) {
       const apiError = toApiError(error);
       setAmountError(apiError.message);
-      if (apiError.feedback) announceFeedback(apiError.feedback, { force: true });
-      else announce(apiError.message, { type: 'error', force: true });
+      if (apiError.feedback) {
+        announceFeedback(apiError.feedback, {
+          sensitive: true,
+          privacyFallback: PRIVACY_MESSAGES.transactionDetails,
+          privacyOverride: reviewRevealed,
+          force: true
+        });
+      } else announce(apiError.message, { type: 'error', force: true });
     } finally {
       setReviewLoading(false);
       submitting.current = false;
@@ -330,6 +453,7 @@ export default function TransferScreen() {
 
   const handleConfirm = async () => {
     if (!reviewData || submitting.current) return;
+    cancelSpeech();
     submitting.current = true;
     const startedAt = Date.now();
     setProcessingMessage('Processing your transfer securely');
@@ -346,13 +470,24 @@ export default function TransferScreen() {
       const remaining = MIN_PROCESSING_DISPLAY_MS - (Date.now() - startedAt);
       if (remaining > 0) await new Promise<void>((resolve) => setTimeout(resolve, remaining));
       setStep('success');
-      announceFeedback(response.accessibilityFeedback, { sensitive: true, force: true });
+      announceFeedback(response.accessibilityFeedback, {
+        sensitive: true,
+        privacyFallback: PRIVACY_MESSAGES.transactionDetails,
+        privacyOverride: resultRevealed,
+        force: true
+      });
     } catch (error) {
       const apiError = toApiError(error) as ApiError;
       setFailureMessage(apiError.message);
       setStep('failure');
-      if (apiError.feedback) announceFeedback(apiError.feedback, { sensitive: true, force: true });
-      else announce(apiError.message, { type: 'error', force: true });
+      if (apiError.feedback) {
+        announceFeedback(apiError.feedback, {
+          sensitive: true,
+          privacyFallback: PRIVACY_MESSAGES.transactionDetails,
+          privacyOverride: resultRevealed,
+          force: true
+        });
+      } else announce(apiError.message, { type: 'error', force: true });
     } finally {
       setProcessing(false);
       setProcessingMessage('Processing your transfer securely');
@@ -362,10 +497,16 @@ export default function TransferScreen() {
 
   const handleCancelReview = async () => {
     if (!reviewData || cancelling) return;
+    cancelSpeech();
     setCancelling(true);
     try {
       const response = await cancelTransfer(reviewData.transaction.id, 'Cancelled from mobile app');
-      announceFeedback(response.accessibilityFeedback, { force: true });
+      announceFeedback(response.accessibilityFeedback, {
+        sensitive: true,
+        privacyFallback: PRIVACY_MESSAGES.transactionDetails,
+        privacyOverride: reviewRevealed,
+        force: true
+      });
       setCancelModalVisible(false);
       resetTransfer();
       router.replace('/home');
@@ -379,6 +520,13 @@ export default function TransferScreen() {
 
   const stepIndex = step === 'recipient' ? 0 : step === 'amount' ? 1 : 2;
   const kobo = parseNairaInput(amountInput);
+  const recipientNameDisplay = recipientMatch
+    ? recipientReveal.safeValue(recipientMatch.recipientName, 'recipient')
+    : '';
+  const recipientBankDisplay = recipientMatch
+    ? recipientReveal.safeValue(recipientMatch.bankName, 'recipient')
+    : '';
+  const recipientInitialsDisplay = recipientMatch && !recipientReveal.hidden ? getInitials(recipientMatch.recipientName) : 'AF';
 
   return (
     <Screen scroll={false} edges={['top', 'bottom']} style={{ backgroundColor: theme.colors.background }}>
@@ -388,7 +536,14 @@ export default function TransferScreen() {
             title={step === 'review' ? 'Review Transfer' : 'Transfer Money'}
             centerTitle
             showBack={step === 'recipient' || step === 'amount'}
-            onBack={step === 'amount' ? () => setStep('recipient') : undefined}
+            onBack={
+              step === 'amount'
+                ? () => {
+                    cancelSpeech();
+                    setStep('recipient');
+                  }
+                : undefined
+            }
           />
         ) : null}
 
@@ -417,6 +572,7 @@ export default function TransferScreen() {
               maxLength={10}
               description="Enter 10 digits. Recipient search starts automatically."
               error={recipientError}
+              sensitive={recipientReveal.privacyProtected && !recipientRevealed}
             />
             </View>
             {!recipientMatch && !recipientError && (recipient.length > 0 || recipientLookupLoading) ? (
@@ -448,8 +604,9 @@ export default function TransferScreen() {
               <Pressable
                 onPress={handleSelectRecipient}
                 accessibilityRole="button"
-                accessibilityLabel={`Select recipient ${recipientMatch.recipientName} at ${recipientMatch.bankName}.`}
+                accessibilityLabel={`Select recipient ${recipientNameDisplay} at ${recipientBankDisplay}.`}
                 accessibilityHint="Opens the recipient details."
+                hitSlop={{ top: touchHitSlop, bottom: touchHitSlop, left: touchHitSlop, right: touchHitSlop }}
                 style={({ pressed }) => [
                   styles.recipientAttachedOption,
                   {
@@ -467,17 +624,17 @@ export default function TransferScreen() {
                 <View style={styles.recipientAttachedRow}>
                   <View style={[styles.recipientAvatar, { borderColor: theme.colors.primary }]}>
                     <Text style={[styles.recipientAvatarText, { color: theme.colors.primary }]}>
-                      {getInitials(recipientMatch.recipientName)}
+                      {recipientInitialsDisplay}
                     </Text>
                   </View>
                   <View style={styles.recipientAttachedCopy}>
                     <Text style={[styles.recipientFieldValue, { color: theme.colors.text, fontSize: theme.typography.secondary }]} numberOfLines={1}>
-                      {recipientMatch.recipientName}
+                      {recipientNameDisplay}
                     </Text>
                     <View style={styles.recipientBankValueRow}>
                       <Image source={accessflowLogo} style={styles.bankLogo} resizeMode="contain" />
                       <Text style={[styles.recipientBankValue, { color: theme.colors.textSecondary, fontSize: theme.typography.caption }]} numberOfLines={1}>
-                        {recipientMatch.bankName}
+                        {recipientBankDisplay}
                       </Text>
                     </View>
                   </View>
@@ -486,6 +643,12 @@ export default function TransferScreen() {
               </Pressable>
             ) : null}
             </View>
+            <PrivacyRevealButton
+              scope="transfer-recipient"
+              displayName="Recipient details"
+              field="recipient"
+              style={styles.inlineReveal}
+            />
             {recipientError ? (
               <Card style={styles.recipientHelp}>
                 <Text style={[styles.helpTitle, { color: theme.colors.text }]}>Choose what you would like to do</Text>
@@ -519,32 +682,34 @@ export default function TransferScreen() {
                   }
                 ]}
                 accessible
-                accessibilityLabel={`Recipient ${recipientMatch.recipientName}. Bank ${recipientMatch.bankName}.`}
+                accessibilityLabel={`Recipient ${recipientNameDisplay}. Bank ${recipientBankDisplay}.`}
               >
                 <View style={styles.recipientIdentityRow}>
                   <View style={[styles.recipientAvatar, { borderColor: theme.colors.primary }]}>
                     <Text style={[styles.recipientAvatarText, { color: theme.colors.primary }]}>
-                      {getInitials(recipientMatch.recipientName)}
+                      {recipientInitialsDisplay}
                     </Text>
                   </View>
                   <Text style={[styles.recipientFieldValue, { color: theme.colors.text, fontSize: theme.typography.body }]} numberOfLines={1}>
-                    {recipientMatch.recipientName}
+                    {recipientNameDisplay}
                   </Text>
                 </View>
                 <View style={styles.recipientBankValueRow}>
                   <Image source={accessflowLogo} style={styles.bankLogo} resizeMode="contain" />
                   <Text style={[styles.recipientBankValue, { color: theme.colors.textSecondary, fontSize: theme.typography.secondary }]} numberOfLines={1}>
-                    {recipientMatch.bankName}
+                    {recipientBankDisplay}
                   </Text>
                 </View>
               </View>
             ) : null}
-            <Card style={[styles.infoCard, { backgroundColor: theme.colors.warningSurface }]}>
-              <TriangleAlert size={18} color={theme.colors.warning} />
-              <Text style={[styles.infoText, { color: theme.colors.textSecondary, fontSize: theme.typography.secondary }]}>
-                Tip: Check the recipient name and bank before you continue.
-              </Text>
-            </Card>
+            {simplified ? null : (
+              <Card style={[styles.infoCard, { backgroundColor: theme.colors.warningSurface }]}>
+                <TriangleAlert size={18} color={theme.colors.warning} />
+                <Text style={[styles.infoText, { color: theme.colors.textSecondary, fontSize: theme.typography.secondary }]}>
+                  Tip: Check the recipient name and bank before you continue.
+                </Text>
+              </Card>
+            )}
             <Button
               label="Continue"
               onPress={handleRecipientContinue}
@@ -573,16 +738,25 @@ export default function TransferScreen() {
                   accessible
                   accessibilityLabel="Amount in naira"
                   accessibilityHint="Type the amount directly, or use the keypad."
-                  accessibilityValue={{ text: kobo ? formatKobo(kobo, currency) : 'No amount entered' }}
-                  style={[styles.amountTextInput, { color: theme.colors.text, fontSize: theme.typography.heading }]}
+                  accessibilityValue={{
+                    text: amountReveal.safeValue(kobo ? formatKobo(kobo, currency) : 'No amount entered', 'amount')
+                  }}
+                  maxFontSizeMultiplier={2}
+                  style={[styles.amountTextInput, { color: theme.colors.text, fontSize: scaleFontSize(theme.typography.heading, theme.textScale) }]}
                 />
               </View>
               <Text style={[styles.availableBalance, { color: theme.colors.textSecondary, fontSize: theme.typography.secondary }]}>
                 {account
-                  ? `Available balance: ${formatKobo(account.balanceKobo, currency)}`
+                  ? balanceReveal.safeValue(`Available balance: ${formatKobo(account.balanceKobo, currency)}`, 'balance')
                   : 'Available balance is currently unavailable.'}
               </Text>
             </View>
+            <PrivacyRevealButton
+              scope="transfer-balance"
+              displayName="Available balance"
+              field="balance"
+              style={styles.inlineReveal}
+            />
             <View style={styles.chipRow}>
               {[
                 { label: 'N5k', value: '5000' },
@@ -599,6 +773,7 @@ export default function TransferScreen() {
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`₦${chip.label.replace('N', '')}`}
+                  hitSlop={{ top: touchHitSlop, bottom: touchHitSlop, left: touchHitSlop, right: touchHitSlop }}
                   style={({ pressed }) => [
                     styles.chip,
                     {
@@ -620,6 +795,7 @@ export default function TransferScreen() {
               value={narration}
               onChangeText={setNarration}
               maxLength={200}
+              sensitive={reviewReveal.privacyProtected && !reviewRevealed}
             />
             {amountError ? (
               <Text accessibilityRole="alert" style={[styles.error, { color: theme.colors.error, fontSize: theme.typography.secondary }]}>
@@ -643,15 +819,53 @@ export default function TransferScreen() {
               No money has moved yet. Check every detail, then confirm deliberately.
             </Text>
             <ReviewDetailsCard review={reviewData.review} currency={currency} />
+            <PrivacyRevealButton
+              scope="transfer-review-readback"
+              displayName="Read-back details"
+              field="transactionDetails"
+              style={styles.inlineReveal}
+            />
+            <Card style={[styles.speechCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>
+              <Text style={[styles.speechTitle, { color: theme.colors.text, fontSize: theme.typography.secondary }]}>
+                Full transfer read-back is playing in order.
+              </Text>
+              <View style={styles.speechControls}>
+                <Button
+                  label="Replay"
+                  onPress={() => replaySpeech()}
+                  variant="secondary"
+                  size="compact"
+                  fullWidth={false}
+                  disabled={speechState === 'idle'}
+                />
+                <Button label="Stop" onPress={stopSpeech} variant="outline" size="compact" fullWidth={false} />
+                {Platform.OS !== 'android' ? (
+                  <Button
+                    label={speechState === 'paused' ? 'Resume' : 'Pause'}
+                    onPress={() => (speechState === 'paused' ? resumeSpeech() : pauseSpeech())}
+                    variant="outline"
+                    size="compact"
+                    fullWidth={false}
+                  />
+                ) : null}
+              </View>
+              {Platform.OS === 'android' ? (
+                <Text style={[styles.infoText, { color: theme.colors.textSecondary, fontSize: theme.typography.caption }]}>
+                  Android does not support pausing speech here. Use Stop to end the read-back or Replay to hear it again.
+                </Text>
+              ) : null}
+            </Card>
             <Card style={[styles.warningCard, { backgroundColor: theme.colors.warningSurface }]}>
               <TriangleAlert size={18} color={theme.colors.warning} />
               <Text style={[styles.infoText, { color: theme.colors.textSecondary, fontSize: theme.typography.secondary }]}>
-                This is your last chance to edit or cancel. Confirming completes the transfer immediately.
+                {simplified
+                  ? 'Confirming completes the transfer immediately.'
+                  : 'This is your last chance to edit or cancel. Confirming completes the transfer immediately.'}
               </Text>
             </Card>
             <Button label="Confirm transfer" onPress={() => void handleConfirm()} icon={ShieldCheck} size="large" />
             <View style={styles.reviewActions}>
-              <Button label="Edit details" onPress={() => setStep('amount')} variant="outline" />
+              <Button label="Edit details" onPress={handleEditDetails} variant="outline" />
               <Button label="Cancel review" onPress={() => setCancelModalVisible(true)} variant="destructive" icon={X} />
             </View>
           </View>
@@ -663,25 +877,53 @@ export default function TransferScreen() {
               <CircleCheck size={52} color={theme.colors.success} strokeWidth={1.8} />
             </View>
             <Text style={[styles.resultTitle, { color: theme.colors.text }]}>Transfer Successful!!</Text>
-            <Text style={[styles.resultAmount, { color: theme.colors.text }]}>
-              {formatKobo(resultTransaction.amountKobo, currency)}
+            <Text
+              accessibilityLabel={resultReveal.safeLabel(
+                'Transfer amount',
+                formatKobo(resultTransaction.amountKobo, currency),
+                'amount'
+              )}
+              style={[styles.resultAmount, { color: theme.colors.text }]}
+            >
+              {resultReveal.safeValue(formatKobo(resultTransaction.amountKobo, currency), 'amount')}
             </Text>
             <Text style={[styles.resultCopy, { color: theme.colors.textSecondary }]}>
-              Sent to {reviewData?.review.recipientName} · {reviewData?.review.recipientBankName}
+              {resultReveal.safeValue(
+                `Sent to ${reviewData?.review.recipientName ?? 'recipient'} · ${
+                  reviewData?.review.recipientBankName ?? 'bank'
+                }`,
+                'recipient'
+              )}
             </Text>
             <Card style={styles.resultCard}>
-              <InfoRow label="Reference" value={resultTransaction.reference} />
+              <InfoRow label="Reference" value={resultReveal.safeValue(resultTransaction.reference, 'transactionDetails')} />
               <InfoRow label="Date" value={formatDateTime(resultTransaction.createdAt)} />
               <InfoRow label="Status" value="Successful" />
             </Card>
+            <PrivacyRevealButton
+              scope="transfer-result"
+              displayName="Transfer details"
+              field="transactionDetails"
+              style={styles.inlineReveal}
+            />
             <View style={styles.resultActions}>
               <Button
                 label="View details"
-                onPress={() => router.replace(`/transactions/${resultTransaction.id}`)}
+                onPress={() => {
+                  cancelSpeech();
+                  router.replace(`/transactions/${resultTransaction.id}`);
+                }}
                 variant="outline"
                 size="large"
               />
-              <Button label="Done" onPress={() => router.replace('/home')} size="large" />
+              <Button
+                label="Done"
+                onPress={() => {
+                  cancelSpeech();
+                  router.replace('/home');
+                }}
+                size="large"
+              />
             </View>
           </View>
         ) : null}
@@ -698,7 +940,14 @@ export default function TransferScreen() {
               message="You can start a new transfer or return to your dashboard. Check your balance before retrying."
             />
             <Button label="Start a new transfer" onPress={resetTransfer} icon={ArrowRight} size="large" />
-            <Button label="Back to home" onPress={() => router.replace('/home')} variant="outline" />
+            <Button
+              label="Back to home"
+              onPress={() => {
+                cancelSpeech();
+                router.replace('/home');
+              }}
+              variant="outline"
+            />
           </View>
         ) : null}
       </ScrollView>
@@ -755,6 +1004,7 @@ const styles = StyleSheet.create({
   recipientFieldValue: { fontWeight: '600' },
   recipientBankValueRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   recipientBankValue: { fontWeight: '600' },
+  inlineReveal: { marginTop: -6 },
   recipientHelp: { gap: 12 },
   helpTitle: { fontWeight: '600' },
   helpActions: { flexDirection: 'row', gap: 10 },
@@ -770,6 +1020,9 @@ const styles = StyleSheet.create({
   chip: { borderWidth: 1, borderColor: '#E7EEEA', borderRadius: 14, minWidth: 58, paddingHorizontal: 4, paddingVertical: 5, alignItems: 'center', justifyContent: 'center' },
   chipText: { fontSize: 14, fontWeight: '600' },
   reviewActions: { flexDirection: 'row', gap: 10 },
+  speechCard: { gap: 12, borderWidth: 1, paddingVertical: 14 },
+  speechTitle: { fontWeight: '600' },
+  speechControls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   warningCard: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   resultBody: { alignItems: 'center', marginTop: 34, gap: 14 },
   resultIcon: { width: 110, height: 110, borderRadius: 40, alignItems: 'center', justifyContent: 'center' },

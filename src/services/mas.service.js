@@ -6,8 +6,10 @@ const {
 } = require('../constants');
 const ApiError = require('../utils/ApiError');
 const MasAssessment = require('../models/MasAssessment');
+const EvaluationSession = require('../models/EvaluationSession');
 const AccessibilityCriterion = require('../models/AccessibilityCriterion');
 const AccessibilityDimension = require('../models/AccessibilityDimension');
+const User = require('../models/User');
 
 const calculateDimensionAverage = (scores) => {
   if (!Array.isArray(scores) || scores.length === 0) return null;
@@ -76,13 +78,18 @@ const buildScoreEntry = (item, criteriaMap, { strict = true } = {}) => {
     throw ApiError.badRequest(`Criterion ${code} is not part of this assessment`);
   }
 
+  const evidence = typeof item.evidence === 'string' ? item.evidence.trim() : '';
+  if (!evidence) {
+    throw ApiError.badRequest(`Evidence is required for criterion ${code || 'unknown'}`, 'MAS_EVIDENCE_REQUIRED');
+  }
+
   return {
     criterionId: criterionIdentifier(criterion) || item.criterionId,
     criterionCode: code,
     criterionName: criterion ? criterion.name : item.criterionName || code,
     dimensionCode: criterion ? criterion.dimensionCode : item.dimensionCode,
     score,
-    evidence: typeof item.evidence === 'string' ? item.evidence : ''
+    evidence
   };
 };
 
@@ -272,14 +279,42 @@ const applyAnalysis = (assessment, analysis, notes) => {
   return assessment;
 };
 
-const createAssessment = async ({ assessmentName, assessedVersion, assessmentNotes = '' }, assessorId) => {
+const createAssessment = async (
+  { assessmentName, assessedVersion, assessmentNotes = '', evaluationSessionId },
+  assessorId
+) => {
   const criteria = await getAssessmentCriteria();
   const dimensions = await getAssessmentDimensions();
   const weights = await getCurrentWeights();
 
+  let session = null;
+  if (evaluationSessionId) {
+    session = await EvaluationSession.findById(evaluationSessionId);
+    if (!session) throw ApiError.notFound('Evaluation session not found');
+    if (session.researcherUserId.toString() !== String(assessorId)) {
+      throw ApiError.forbidden('This evaluation session belongs to another researcher', 'SESSION_OWNER_MISMATCH');
+    }
+    if (session.status !== 'in_progress') {
+      throw ApiError.conflict('Evaluation session is already completed', 'SESSION_COMPLETED');
+    }
+
+    const participant = await User.findOne({ _id: session.participantUserId, role: 'user' });
+    if (!participant || !participant.isActive) {
+      throw ApiError.badRequest('The participant linked to this session is unavailable', 'SESSION_PARTICIPANT_INVALID');
+    }
+    if (participant.researchParticipantCode && participant.researchParticipantCode !== session.participantCode) {
+      throw ApiError.conflict('The participant code no longer matches this evaluation session', 'SESSION_PARTICIPANT_CODE_MISMATCH');
+    }
+    if (session.masAssessmentId) {
+      throw ApiError.conflict('A MAS assessment is already linked to this evaluation session', 'SESSION_MAS_EXISTS');
+    }
+  }
+
   const assessment = await MasAssessment.create({
     assessmentName,
     assessedVersion,
+    evaluationSessionId: session ? session._id : null,
+    participantCode: session ? session.participantCode : '',
     assessmentNotes,
     assessorId,
     criteriaSnapshot: buildCriteriaSnapshot(criteria),
@@ -288,6 +323,11 @@ const createAssessment = async ({ assessmentName, assessedVersion, assessmentNot
     missingCriteria: criteria.map((criterion) => criterion.code),
     requiredCriteriaCount: criteria.length
   });
+
+  if (session) {
+    session.masAssessmentId = assessment._id;
+    await session.save();
+  }
 
   return assessment;
 };

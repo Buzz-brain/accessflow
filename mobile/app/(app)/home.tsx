@@ -19,11 +19,9 @@ import { useAppTheme } from '@/src/theme/ThemeProvider';
 import { useAuth } from '@/src/features/auth/context/AuthContext';
 import { getBalance } from '@/src/features/dashboard/services/account.service';
 import { getTransactions } from '@/src/features/transactions/services/transaction.service';
-import { useFeedback } from '@/src/services/feedback/FeedbackProvider';
 import { useScreenGuidance } from '@/src/hooks/useScreenGuidance';
 import { toApiError } from '@/src/api/client';
 import { firstName } from '@/src/utils/format';
-import { formatKobo } from '@/src/utils/money';
 import type { BalanceSummary, Transaction } from '@/src/types/models';
 
 function greeting() {
@@ -37,14 +35,12 @@ export default function HomeScreen() {
   const theme = useAppTheme();
   const router = useRouter();
   const { user, account, refreshAccount } = useAuth();
-  const { announce } = useFeedback();
   useScreenGuidance('Home', 'Your account dashboard shows your balance, quick actions and recent activity.', 'Transfer money');
   const [balance, setBalance] = useState<BalanceSummary | null>(null);
   const [recent, setRecent] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [hidden, setHidden] = useState(false);
   const [notificationsVisible, setNotificationsVisible] = useState(false);
 
   const load = useCallback(async (isRefresh = false) => {
@@ -72,20 +68,6 @@ export default function HomeScreen() {
       void load();
     }, [load])
   );
-
-  const toggleBalance = () => {
-    const next = !hidden;
-    setHidden(next);
-    if (!next && balance) {
-      announce(`Available balance ${formatKobo(balance.balanceKobo, balance.currency)}.`, {
-        sensitive: true,
-        type: 'info',
-        force: true
-      });
-    } else {
-      announce('Balance hidden.', { type: 'info' });
-    }
-  };
 
   const displayBalance = balance ?? (account
     ? {
@@ -144,8 +126,6 @@ export default function HomeScreen() {
               currency={displayBalance.currency}
               accountNumber={displayBalance.accountNumber}
               bankName={displayBalance.bankName}
-              hidden={hidden}
-              onToggleHidden={toggleBalance}
             />
 
             <View style={styles.section}>

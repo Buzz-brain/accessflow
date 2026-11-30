@@ -13,6 +13,7 @@ import { ErrorState } from '@/src/components/common/ErrorState';
 import { ListSkeleton } from '@/src/components/common/Skeleton';
 import { SegmentedControl, type SegmentOption } from '@/src/components/common/SegmentedControl';
 import { TransactionRow } from '@/src/components/banking/TransactionRow';
+import { PrivacyRevealButton } from '@/src/components/accessibility/PrivacyRevealButton';
 import { useAppTheme } from '@/src/theme/ThemeProvider';
 import { getTransactions } from '@/src/features/transactions/services/transaction.service';
 import { useScreenGuidance } from '@/src/hooks/useScreenGuidance';
@@ -131,6 +132,12 @@ export default function TransactionsScreen() {
         <View style={styles.filter}>
           <SegmentedControl label="Filter transactions by type" options={FILTERS} value={filter} onChange={setFilter} />
         </View>
+        <PrivacyRevealButton
+          scope="transactions"
+          displayName="Transaction details"
+          field="transactionDetails"
+          style={styles.revealButton}
+        />
 
         {loading ? (
           <View style={styles.section}>
@@ -189,6 +196,7 @@ export default function TransactionsScreen() {
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingBottom: 30 },
   filter: { marginTop: 16 },
+  revealButton: { marginTop: 10 },
   section: { marginTop: 22 },
   group: { marginBottom: 22 },
   groupLabel: { fontWeight: '600', letterSpacing: 0.6, marginBottom: 10, textTransform: 'uppercase' },

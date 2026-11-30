@@ -90,6 +90,8 @@ const masAssessmentSchema = new mongoose.Schema(
   {
     assessmentName: { type: String, required: true, trim: true },
     assessedVersion: { type: String, required: true, trim: true },
+    evaluationSessionId: { type: mongoose.Schema.Types.ObjectId, ref: 'EvaluationSession', default: null },
+    participantCode: { type: String, default: '', trim: true },
     criteriaSnapshot: { type: [criterionSnapshotSchema], default: [] },
     dimensionsSnapshot: { type: [dimensionSnapshotSchema], default: [] },
     criterionScores: { type: [criterionScoreSchema], default: [] },
@@ -113,12 +115,18 @@ const masAssessmentSchema = new mongoose.Schema(
 
 masAssessmentSchema.index({ createdAt: -1 });
 masAssessmentSchema.index({ assessmentStatus: 1, createdAt: -1 });
+masAssessmentSchema.index(
+  { evaluationSessionId: 1 },
+  { unique: true, partialFilterExpression: { evaluationSessionId: { $type: 'objectId' } } }
+);
 
 masAssessmentSchema.methods.toClientObject = function toClientObject() {
   return {
     id: this._id.toString(),
     assessmentName: this.assessmentName,
     assessedVersion: this.assessedVersion,
+    evaluationSessionId: this.evaluationSessionId ? this.evaluationSessionId.toString() : null,
+    participantCode: this.participantCode,
     criteriaSnapshot: this.criteriaSnapshot,
     dimensionsSnapshot: this.dimensionsSnapshot,
     criterionScores: this.criterionScores,

@@ -49,7 +49,14 @@ demo.user2@accessflow.local
 Password: Demo@12345
 ```
 
-The admin account exists for backend administration only and is not exposed as a customer flow in the mobile app.
+Researcher/admin account:
+
+```text
+admin@accessflow.local
+Password: Demo@12345
+```
+
+The admin account can access **Profile → Research Console**. Banking users do not see that entry and are redirected away from `/research`.
 
 ## Run
 
@@ -74,9 +81,11 @@ npm run ios
 - Voice guidance, haptics, native screen-reader labels, financial-announcement controls, privacy mode, high contrast, text scaling and light/dark themes.
 - Step-by-step spoken transfer guidance with recipient lookup status, bank confirmation, amount entry, fee/total review, confirmation progress, success and failure states.
 - User-facing MAM dimension information from the backend reference endpoint.
+- Admin-only research console for sessions, MAS scoring, SUS responses, task evaluations and JSON/CSV export.
+- Pseudonymous participant codes, mandatory MAS evidence and backend-authoritative score calculation.
 - Loading, empty, error, offline and session-expired states.
 
-Accessibility settings are API-backed except light/dark theme choice, which is stored on the device through Expo SecureStore/AsyncStorage.
+Accessibility settings are API-backed except light/dark theme choice, which is stored on the device through Expo SecureStore/AsyncStorage. Profiles are Balanced, Voice, Vibration, Contrast, Simple and Custom; fine-tuning a preset persists `preferredAccessibilityMode: 'custom'`.
 
 ## Verification
 
@@ -84,8 +93,18 @@ Accessibility settings are API-backed except light/dark theme choice, which is s
 npm run typecheck
 npm run lint
 npm test
-npx expo export --platform ios
+npm run build:web
 ```
+
+Documentation:
+
+- `docs/mam-accessibility-mapping.md` — runtime MAM mapping
+- `docs/mas-scoring-rubric.md` — MAS anchors, evidence and completion rules
+- `docs/preference-verification-matrix.md` — expected preference behaviour
+- `docs/screen-reader-checklist.md` — manual TalkBack/VoiceOver procedure
+- `docs/correction-verification-report.md` — automated/component-tested/manually device-tested/NOT VERIFIED evidence and current results
+
+Current automated results: typecheck passed, lint passed, 39/39 Node tests passed and web export passed. Native screen-reader results are **NOT VERIFIED** until the checklist is completed on a device. The short summary below is not a substitute for that record.
 
 Device verification checklist (Android TalkBack and iOS VoiceOver):
 
@@ -99,10 +118,11 @@ Device verification checklist (Android TalkBack and iOS VoiceOver):
 | Confirm | Processing notice, success/failure result, new balance on success |
 | Navigate tabs | Screen title, purpose and primary action |
 
-Expo Speech is used only when no native screen reader is active, so TalkBack/VoiceOver users do not hear duplicate speech.
+App speech, including the voice-preview control, is used only when no native screen reader is active, so TalkBack/VoiceOver users do not hear duplicate speech. Android uses Stop/Replay instead of promising unsupported pause/resume.
 
 ## Notes
 
 - Password recovery is intentionally absent because the backend does not provide that endpoint.
 - Amounts are stored as kobo in the backend; the app formats naira for display and sends reviewed transfer amounts as fixed two-decimal strings.
 - Expo Speech supplements TalkBack/VoiceOver and is not a replacement for native screen readers.
+- The repository contains no approved ethics/consent protocol, participant results or research findings; the research console only records assessor-entered data.

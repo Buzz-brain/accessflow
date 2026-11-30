@@ -2,13 +2,16 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/src/components/common/AppText';
 import { useRouter } from 'expo-router';
-import { ArrowRight, LogOut } from 'lucide-react-native';
+import { ArrowRight, LogOut, ShieldCheck } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Screen } from '@/src/components/common/Screen';
 import { AppHeader } from '@/src/components/common/AppHeader';
 import { Card } from '@/src/components/common/Card';
 import { Button } from '@/src/components/common/Button';
 import { AppModal } from '@/src/components/common/AppModal';
+import { PrivacyRevealButton } from '@/src/components/accessibility/PrivacyRevealButton';
+import { useSensitiveReveal } from '@/src/features/accessibility/hooks/useSensitiveReveal';
+import { useAccessibilityLayer } from '@/src/features/accessibility/hooks/useAccessibilityLayer';
 import { useAppTheme } from '@/src/theme/ThemeProvider';
 import { useAuth } from '@/src/features/auth/context/AuthContext';
 import { useFeedback } from '@/src/services/feedback/FeedbackProvider';
@@ -21,6 +24,7 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { user, account, logout } = useAuth();
   const { announce } = useFeedback();
+  const accountReveal = useSensitiveReveal('profile-account', 'Account number', 'accountNumber');
   useScreenGuidance('Profile', 'Review your identity and open account, accessibility or security settings.', 'My accounts');
   const [logoutVisible, setLogoutVisible] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -56,7 +60,7 @@ export default function ProfileScreen() {
           <PressableRow
             icon={ArrowRight}
             label="My Accounts"
-            value={account ? formatAccountNumber(account.accountNumber) : '—'}
+            value={accountReveal.safeValue(account ? formatAccountNumber(account.accountNumber) : '—', 'accountNumber')}
             onPress={() => router.push('/account')}
           />
           <PressableRow
@@ -65,10 +69,25 @@ export default function ProfileScreen() {
             value="Open Accessibility Centre"
             onPress={() => router.push('/accessibility')}
           />
+          {user?.role === 'admin' ? (
+            <PressableRow
+              icon={ShieldCheck}
+              label="Research Console"
+              value="Authorised researcher workspace"
+              onPress={() => router.push('/research')}
+            />
+          ) : null}
           <PressableRow icon={ArrowRight} label="Security Settings" value="PIN, password and session controls" />
           <PressableRow icon={ArrowRight} label="Help &amp; Support" value="Contact AccessFlow support" />
           <PressableRow icon={ArrowRight} label="About AccessFlow" value="Research prototype v1.0" />
         </Card>
+
+        <PrivacyRevealButton
+          scope="profile-account"
+          displayName="Account number"
+          field="accountNumber"
+          style={styles.revealButton}
+        />
 
         <Button
           label="Sign out"
@@ -105,6 +124,7 @@ function PressableRow({
   onPress?: () => void;
 }) {
   const theme = useAppTheme();
+  const { touchHitSlop } = useAccessibilityLayer();
   const { announce } = useFeedback();
   const handlePress = () => {
     if (onPress) {
@@ -118,6 +138,7 @@ function PressableRow({
       onPress={handlePress}
       accessibilityRole="button"
       accessibilityLabel={`${label}: ${value}`}
+      hitSlop={{ top: touchHitSlop, bottom: touchHitSlop, left: touchHitSlop, right: touchHitSlop }}
       style={[styles.row, { borderBottomColor: theme.colors.border }]}
     >
       <Icon size={17} color={theme.colors.primary} />
@@ -147,6 +168,7 @@ const styles = StyleSheet.create({
   name: { fontSize: 18, fontWeight: '600', marginTop: 14, letterSpacing: -0.2 },
   role: { fontSize: 13, marginTop: 4 },
   sectionDivider: { height: StyleSheet.hairlineWidth, marginVertical: 14 },
+  revealButton: { marginTop: 10 },
   section: {
     overflow: 'hidden',
     backgroundColor: 'transparent',

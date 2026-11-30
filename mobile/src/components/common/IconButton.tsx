@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet } from 'react-native';
 import type { LucideIcon, LucideProps } from 'lucide-react-native';
+import { useAccessibilityLayer } from '@/src/features/accessibility/hooks/useAccessibilityLayer';
 import { useAppTheme } from '@/src/theme/ThemeProvider';
 
 type Variant = 'surface' | 'ghost' | 'primary' | 'transparent';
@@ -26,6 +27,7 @@ export function IconButton({
   hint
 }: IconButtonProps) {
   const theme = useAppTheme();
+  const { touchHitSlop } = useAccessibilityLayer();
   const background =
     variant === 'surface'
       ? theme.colors.surface
@@ -39,7 +41,7 @@ export function IconButton({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      hitSlop={{ top: touchHitSlop, bottom: touchHitSlop, left: touchHitSlop, right: touchHitSlop }}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}

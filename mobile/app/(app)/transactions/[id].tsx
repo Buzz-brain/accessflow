@@ -10,6 +10,8 @@ import { Button } from '@/src/components/common/Button';
 import { ErrorState } from '@/src/components/common/ErrorState';
 import { Skeleton } from '@/src/components/common/Skeleton';
 import { StatusBadge } from '@/src/components/banking/StatusBadge';
+import { PrivacyRevealButton } from '@/src/components/accessibility/PrivacyRevealButton';
+import { useSensitiveReveal } from '@/src/features/accessibility/hooks/useSensitiveReveal';
 import { useAppTheme } from '@/src/theme/ThemeProvider';
 import { getTransaction } from '@/src/features/transactions/services/transaction.service';
 import { useScreenGuidance } from '@/src/hooks/useScreenGuidance';
@@ -23,6 +25,7 @@ export default function TransactionDetailScreen() {
   const theme = useAppTheme();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const reveal = useSensitiveReveal('transaction-detail', 'Transaction details', 'transactionDetails');
   useScreenGuidance('Transaction details', 'Review the complete record for this transaction.', 'Done');
   const [transaction, setTransaction] = useState<Transaction | null>(null);
   const [loading, setLoading] = useState(true);
@@ -52,14 +55,15 @@ export default function TransactionDetailScreen() {
 
   const rows = transaction
     ? [
-        { label: 'Reference', value: transaction.reference, icon: CircleDollarSign },
-        { label: 'Type', value: transaction.transactionType, icon: RefreshCw },
-        { label: 'Status', value: statusLabel(transaction.status), icon: Info },
-        { label: 'Description', value: transaction.narration, icon: Info },
-        { label: 'Created', value: formatDateTime(transaction.createdAt), icon: CalendarDays },
+        { label: 'Reference', value: transaction.reference, field: 'transactionDetails' as const, icon: CircleDollarSign },
+        { label: 'Type', value: transaction.transactionType, field: 'transactionDetails' as const, icon: RefreshCw },
+        { label: 'Status', value: statusLabel(transaction.status), field: 'transactionDetails' as const, icon: Info },
+        { label: 'Description', value: transaction.narration, field: 'narration' as const, icon: Info },
+        { label: 'Created', value: formatDateTime(transaction.createdAt), field: 'transactionDetails' as const, icon: CalendarDays },
         {
           label: 'Confirmed',
           value: transaction.confirmedAt ? formatDateTime(transaction.confirmedAt) : 'Not applicable',
+          field: 'transactionDetails' as const,
           icon: CalendarDays
         },
         ...(transaction.counterpartyAccountNumber
@@ -67,6 +71,7 @@ export default function TransactionDetailScreen() {
               {
                 label: isCredit ? 'Received from account' : 'Sent to account',
                 value: transaction.counterpartyAccountNumber,
+                field: 'accountNumber' as const,
                 icon: Landmark
               }
             ]
@@ -74,6 +79,7 @@ export default function TransactionDetailScreen() {
         {
           label: 'Balance before',
           value: transaction.previousBalanceKobo === null ? '—' : formatNaira(transaction.previousBalance ?? 0),
+          field: 'balance' as const,
           icon: Landmark
         },
         ...(transaction.status === 'pending_confirmation'
@@ -82,11 +88,14 @@ export default function TransactionDetailScreen() {
               {
                 label: 'Balance after',
                 value: transaction.newBalanceKobo === null ? '—' : formatNaira(transaction.newBalance ?? 0),
+                field: 'balance' as const,
                 icon: Landmark
               }
             ]),
-        ...(transaction.failureReason ? [{ label: 'Failure reason', value: transaction.failureReason, icon: Info }] : [])
-      ]
+        ...(transaction.failureReason
+          ? [{ label: 'Failure reason', value: transaction.failureReason, field: 'transactionDetails' as const, icon: Info }]
+          : [])
+      ].map((row) => ({ ...row, displayValue: reveal.safeValue(row.value, row.field) }))
     : [];
 
   return (
@@ -111,8 +120,18 @@ export default function TransactionDetailScreen() {
               <Text style={[styles.eyebrow, { color: theme.colors.textSecondary, fontSize: theme.typography.secondary }]}>
                 {transactionTitle(transaction)}
               </Text>
-              <Text style={[styles.amount, { color: isCredit ? theme.colors.success : theme.colors.text, fontSize: theme.typography.financialLarge }]}>
-                {formatSignedNaira(transaction.amount, transaction.direction ?? (isCredit ? 'credit' : 'debit'))}
+              <Text
+                accessibilityLabel={reveal.safeLabel(
+                  'Transaction amount',
+                  formatSignedNaira(transaction.amount, transaction.direction ?? (isCredit ? 'credit' : 'debit')),
+                  'amount'
+                )}
+                style={[styles.amount, { color: isCredit ? theme.colors.success : theme.colors.text, fontSize: theme.typography.financialLarge }]}
+              >
+                {reveal.safeValue(
+                  formatSignedNaira(transaction.amount, transaction.direction ?? (isCredit ? 'credit' : 'debit')),
+                  'amount'
+                )}
               </Text>
               <View style={styles.summaryMeta}>
                 <StatusBadge status={transaction.status} />
@@ -126,6 +145,8 @@ export default function TransactionDetailScreen() {
               {rows.map((row, index) => (
                 <View
                   key={row.label}
+                  accessible
+                  accessibilityLabel={`${row.label}: ${row.displayValue}`}
                   style={[styles.row, index === rows.length - 1 && styles.lastRow, { borderBottomColor: theme.colors.border }]}
                 >
                   <row.icon size={17} color={theme.colors.primary} />
@@ -133,11 +154,20 @@ export default function TransactionDetailScreen() {
                     <Text style={[styles.rowLabel, { color: theme.colors.textSecondary, fontSize: theme.typography.secondary }]}>
                       {row.label}
                     </Text>
-                    <Text style={[styles.rowValue, { color: theme.colors.text, fontSize: theme.typography.body }]}>{row.value}</Text>
+                    <Text style={[styles.rowValue, { color: theme.colors.text, fontSize: theme.typography.body }]}>
+                      {row.displayValue}
+                    </Text>
                   </View>
                 </View>
               ))}
             </Card>
+
+            <PrivacyRevealButton
+              scope="transaction-detail"
+              displayName="Transaction details"
+              field="transactionDetails"
+              style={styles.revealButton}
+            />
 
             <Button
               label="Done"
@@ -160,6 +190,7 @@ const styles = StyleSheet.create({
   summaryMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 6 },
   date: {},
   details: { marginTop: 18, overflow: 'hidden' },
+  revealButton: { marginTop: 10 },
   doneButton: { marginTop: 18 },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16, borderBottomWidth: StyleSheet.hairlineWidth },
   lastRow: { borderBottomWidth: 0 },

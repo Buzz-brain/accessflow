@@ -7,6 +7,7 @@ module.exports = {
   AccessibilityCriterion: require('./AccessibilityCriterion'),
   MasAssessment: require('./MasAssessment'),
   EvaluationTask: require('./EvaluationTask'),
+  EvaluationSession: require('./EvaluationSession'),
   TaskEvaluation: require('./TaskEvaluation'),
   SusSubmission: require('./SusSubmission')
 };

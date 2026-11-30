@@ -4,6 +4,8 @@ const taskEvaluationSchema = new mongoose.Schema(
   {
     participantCode: { type: String, required: true, trim: true, index: true },
     ownerUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    researcherUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
+    evaluationSessionId: { type: mongoose.Schema.Types.ObjectId, ref: 'EvaluationSession', default: null, index: true },
     taskId: { type: mongoose.Schema.Types.ObjectId, ref: 'EvaluationTask', required: true, index: true },
     startedAt: { type: Date, required: true, default: Date.now },
     completedAt: { type: Date, default: null },
@@ -12,7 +14,8 @@ const taskEvaluationSchema = new mongoose.Schema(
     errorCount: { type: Number, default: 0, min: 0 },
     assistanceRequired: { type: Boolean, default: false },
     notes: { type: String, default: '', trim: true },
-    status: { type: String, enum: ['in_progress', 'completed'], required: true, default: 'in_progress' }
+    outcome: { type: String, enum: ['success', 'failure', 'abandoned'], default: null },
+    status: { type: String, enum: ['in_progress', 'completed', 'abandoned'], required: true, default: 'in_progress' }
   },
   { timestamps: true }
 );
@@ -25,6 +28,8 @@ taskEvaluationSchema.methods.toClientObject = function toClientObject() {
   return {
     id: this._id.toString(),
     participantCode: this.participantCode,
+    researcherUserId: this.researcherUserId ? this.researcherUserId.toString() : null,
+    evaluationSessionId: this.evaluationSessionId ? this.evaluationSessionId.toString() : null,
     taskId: this.taskId.toString(),
     startedAt: this.startedAt,
     completedAt: this.completedAt,
@@ -33,6 +38,7 @@ taskEvaluationSchema.methods.toClientObject = function toClientObject() {
     errorCount: this.errorCount,
     assistanceRequired: this.assistanceRequired,
     notes: this.notes,
+    outcome: this.outcome,
     status: this.status
   };
 };

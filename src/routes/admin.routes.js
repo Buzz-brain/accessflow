@@ -44,5 +44,25 @@ router.get(
   validate,
   asyncHandler(adminController.evaluationAttempt)
 );
+router.get('/evaluation/participants', asyncHandler(adminController.researchParticipants));
+router.get(
+  '/evaluation/sessions',
+  evaluationValidator.listSessions,
+  validate,
+  asyncHandler(adminController.researchSessions)
+);
+router.get(
+  '/evaluation/sessions/:id',
+  evaluationValidator.sessionDetail,
+  validate,
+  asyncHandler(adminController.researchSession)
+);
+router.get('/evaluation/sus', evaluationValidator.listSus, validate, asyncHandler(adminController.researchSus));
+router.get(
+  '/evaluation/export',
+  evaluationValidator.exportData,
+  validate,
+  asyncHandler(adminController.researchExport)
+);
 
 module.exports = router;

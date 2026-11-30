@@ -64,7 +64,8 @@ const ACCESSIBILITY_MODES = Object.freeze([
   'voice_first',
   'vibration_first',
   'high_contrast',
-  'simplified'
+  'simplified',
+  'custom'
 ]);
 
 const LOW_SCORE_THRESHOLD = 60;

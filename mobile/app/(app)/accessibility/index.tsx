@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/src/components/common/AppText';
-import { Contrast, Moon, RotateCcw, Sun, Volume2, Wallet } from 'lucide-react-native';
+import { Contrast, Hand, Moon, RotateCcw, ShieldCheck, SlidersHorizontal, Sparkles, Sun, Volume2, Wallet } from 'lucide-react-native';
 import { Screen } from '@/src/components/common/Screen';
 import { AppHeader } from '@/src/components/common/AppHeader';
 import { Card } from '@/src/components/common/Card';
@@ -17,23 +17,31 @@ import { usePreferences } from '@/src/features/accessibility/context/Preferences
 import { useFeedback } from '@/src/services/feedback/FeedbackProvider';
 import { useScreenGuidance } from '@/src/hooks/useScreenGuidance';
 import { useToast } from '@/src/components/common/ToastProvider';
-import type { PreferenceUpdate } from '@/src/types/models';
+import {
+  ACCESSIBILITY_PROFILE_OPTIONS,
+  profilePatchForMode
+} from '@/src/features/accessibility/mam/mamAccessibilityRegistry';
+import type { AccessibilityMode, GestureSensitivity, PreferenceUpdate } from '@/src/types/models';
 
 const speechSpeedLabel = (value: number) => (value <= 0.75 ? 'Slower' : value >= 1.25 ? 'Faster' : 'Normal');
 const textSizeLabel = (value: number) => (value <= 1 ? 'Medium' : value < 1.5 ? 'Large' : 'Larger');
+const vibrationLabel = (value: number) => (value === 0 ? 'Off' : value <= 33 ? 'Light' : value <= 66 ? 'Medium' : 'Strong');
 
 export default function AccessibilityScreen() {
   const theme = useAppTheme();
   const { mode, setMode } = useThemeMode();
   const { preferences, loading, lastError, updatePreference, resetAllPreferences } = usePreferences();
-  const { announce, announceFeedback } = useFeedback();
+  const { announce, announceFeedback, previewVoice, previewHaptic } = useFeedback();
   useScreenGuidance('Accessibility centre', 'Personalise voice, financial announcements, visual comfort and text size.', 'Speak important updates');
   const { showToast } = useToast();
   const [resetting, setResetting] = useState(false);
 
   const update = useCallback(
     async (patch: PreferenceUpdate, announcement?: string) => {
-      const response = await updatePreference(patch);
+      const response = await updatePreference({
+        ...patch,
+        preferredAccessibilityMode: patch.preferredAccessibilityMode ?? 'custom'
+      });
       if (response) {
         announceFeedback(response.accessibilityFeedback, { force: false });
         if (announcement) announce(announcement, { type: 'info' });
@@ -67,6 +75,28 @@ export default function AccessibilityScreen() {
         ) : (
           <>
             {lastError ? <ErrorState title="Preferences are unavailable" message={lastError} /> : null}
+
+            <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
+              <View style={styles.sectionTitle}>
+                <SlidersHorizontal size={20} color={theme.colors.primary} />
+                <Text style={[styles.sectionText, { color: theme.colors.text }]}>Accessibility profile</Text>
+              </View>
+              <View style={styles.settingBlock}>
+                <Text style={[styles.settingHint, { color: theme.colors.textSecondary }]}>
+                  Start from a preset. You can fine-tune the controls below afterwards.
+                </Text>
+                <SegmentedControl
+                  label="Accessibility profile"
+                  options={ACCESSIBILITY_PROFILE_OPTIONS}
+                  value={preferences.preferredAccessibilityMode}
+                  onChange={(value: AccessibilityMode) => {
+                    const label =
+                      ACCESSIBILITY_PROFILE_OPTIONS.find((option) => option.value === value)?.label ?? 'Custom';
+                    void update(profilePatchForMode(value), `${label} accessibility profile applied.`);
+                  }}
+                />
+              </View>
+            </Card>
 
             <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
               <View style={styles.sectionTitle}>
@@ -105,6 +135,92 @@ export default function AccessibilityScreen() {
                   maximum={2}
                   step={0.1}
                   onChange={(value) => void update({ voiceSpeed: Number(value.toFixed(1)) })}
+                />
+              </View>
+              <Button
+                label="Preview voice guidance"
+                onPress={previewVoice}
+                variant="secondary"
+                icon={Volume2}
+                size="compact"
+                fullWidth={false}
+              />
+            </Card>
+
+            <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
+              <View style={styles.sectionTitle}>
+                <ShieldCheck size={20} color={theme.colors.primary} />
+                <Text style={[styles.sectionText, { color: theme.colors.text }]}>Privacy and interaction</Text>
+              </View>
+              <SwitchRow
+                icon={ShieldCheck}
+                title="Privacy mode"
+                description="Hide balances, amounts, recipient details and account numbers until you choose Reveal."
+                value={preferences.privacyMode}
+                onChange={(value) =>
+                  void update(
+                    { privacyMode: value },
+                    value ? 'Privacy mode on. Sensitive details are hidden.' : 'Privacy mode off.'
+                  )
+                }
+              />
+              <SwitchRow
+                icon={Sparkles}
+                title="Simplified navigation"
+                description="Use shorter guidance and simpler prompts during banking tasks."
+                value={preferences.simplifiedNavigation}
+                onChange={(value) =>
+                  void update({ simplifiedNavigation: value }, value ? 'Simplified navigation on.' : 'Simplified navigation off.')
+                }
+              />
+              <SwitchRow
+                icon={Hand}
+                title="Vibration cues"
+                description="Confirm actions with haptic feedback where the device supports it."
+                value={preferences.vibrationEnabled}
+                onChange={(value) =>
+                  void update({ vibrationEnabled: value }, value ? 'Vibration cues on.' : 'Vibration cues off.')
+                }
+              />
+              <View style={styles.settingRow}>
+                <View style={styles.settingCopy}>
+                  <Text style={[styles.settingLabel, { color: theme.colors.text }]}>Vibration strength</Text>
+                  <Text style={[styles.settingHint, { color: theme.colors.textSecondary }]}>Stronger cues for important results.</Text>
+                </View>
+                <Stepper
+                  label="Vibration strength"
+                  value={preferences.vibrationIntensity}
+                  displayValue={vibrationLabel(preferences.vibrationIntensity)}
+                  minimum={0}
+                  maximum={100}
+                  step={10}
+                  onChange={(value) => void update({ vibrationIntensity: value })}
+                />
+              </View>
+              <Button
+                label="Preview vibration"
+                onPress={previewHaptic}
+                variant="secondary"
+                icon={Hand}
+                size="compact"
+                fullWidth={false}
+              />
+              <View style={styles.settingBlock}>
+                <Text style={[styles.settingLabel, { color: theme.colors.text }]}>Touch tolerance</Text>
+                <Text style={[styles.settingHint, { color: theme.colors.textSecondary }]}>
+                  Lower sensitivity gives buttons a larger tap area.
+                </Text>
+                <SegmentedControl
+                  label="Touch tolerance"
+                  options={[
+                    { label: 'Low', value: 'low' as const },
+                    { label: 'Medium', value: 'medium' as const },
+                    { label: 'High', value: 'high' as const }
+                  ]}
+                  value={preferences.gestureSensitivity}
+                  onChange={(value: GestureSensitivity) =>
+                    void update({ gestureSensitivity: value }, `${value} touch tolerance applied.`)
+                  }
                 />
               </View>
             </Card>

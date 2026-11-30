@@ -31,13 +31,15 @@ describe('MAS scoring engine', () => {
     expect(() => normalizeWeights({ P: 0.5, O: 0.2, C: 0.2, S: 0.2, A: 0.2 })).toThrow(ApiError);
   });
 
-  test('validates that every criterion score is between 0 and 100', () => {
+  test('validates score range, criterion membership and supporting evidence', () => {
     const criteria = [{ code: 'P01', dimensionCode: 'P', name: 'Label' }];
 
-    expect(validateScores([{ criterionCode: 'P01', score: 100 }], criteria)).toHaveLength(1);
-    expect(() => validateScores([{ criterionCode: 'P01', score: 101 }], criteria)).toThrow(ApiError);
-    expect(() => validateScores([{ criterionCode: 'P01', score: -1 }], criteria)).toThrow(ApiError);
-    expect(() => validateScores([{ criterionCode: 'X99', score: 50 }], criteria)).toThrow(ApiError);
+    expect(validateScores([{ criterionCode: 'P01', score: 100, evidence: 'Observed in demo' }], criteria)).toHaveLength(1);
+    expect(() => validateScores([{ criterionCode: 'P01', score: 101, evidence: 'Observed in demo' }], criteria)).toThrow(ApiError);
+    expect(() => validateScores([{ criterionCode: 'P01', score: -1, evidence: 'Observed in demo' }], criteria)).toThrow(ApiError);
+    expect(() => validateScores([{ criterionCode: 'X99', score: 50, evidence: 'Observed in demo' }], criteria)).toThrow(ApiError);
+    expect(() => validateScores([{ criterionCode: 'P01', score: 80 }], criteria)).toThrow(ApiError);
+    expect(() => validateScores([{ criterionCode: 'P01', score: 80, evidence: '   ' }], criteria)).toThrow(ApiError);
   });
 
   test('computes all dimension scores, weighted contributions and low-scoring criteria', () => {
@@ -50,12 +52,12 @@ describe('MAS scoring engine', () => {
       { code: 'A01', dimensionCode: 'A', name: 'A one' }
     ];
     const scores = [
-      { criterionCode: 'P01', score: 80 },
-      { criterionCode: 'P02', score: 100 },
-      { criterionCode: 'O01', score: 40 },
-      { criterionCode: 'C01', score: 100 },
-      { criterionCode: 'S01', score: 70 },
-      { criterionCode: 'A01', score: 60 }
+      { criterionCode: 'P01', score: 80, evidence: 'Observed label behaviour' },
+      { criterionCode: 'P02', score: 100, evidence: 'Observed contrast behaviour' },
+      { criterionCode: 'O01', score: 40, evidence: 'Observed navigation flow' },
+      { criterionCode: 'C01', score: 100, evidence: 'Observed confirmation flow' },
+      { criterionCode: 'S01', score: 70, evidence: 'Observed privacy reveal' },
+      { criterionCode: 'A01', score: 60, evidence: 'Observed native speech support' }
     ];
 
     const result = analyzeAssessment({ criteria, scores, weights: DEFAULT_WEIGHTS });
@@ -77,7 +79,7 @@ describe('MAS scoring engine', () => {
 
     const result = analyzeAssessment({
       criteria,
-      scores: [{ criterionCode: 'P01', score: 80 }],
+      scores: [{ criterionCode: 'P01', score: 80, evidence: 'Partial observation' }],
       weights: DEFAULT_WEIGHTS
     });
 

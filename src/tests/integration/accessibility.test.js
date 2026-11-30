@@ -55,6 +55,17 @@ describe('Accessibility preferences API', () => {
     expect(stored.body.data.voiceSpeed).toBe(1.5);
   });
 
+  test('accepts the custom accessibility mode after fine-tuning a preset', async () => {
+    const response = await request(app)
+      .put('/api/v1/accessibility/preferences')
+      .set(authHeader(token))
+      .send({ preferredAccessibilityMode: 'custom', simplifiedNavigation: false });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.preferredAccessibilityMode).toBe('custom');
+    expect(response.body.data.simplifiedNavigation).toBe(false);
+  });
+
   test('rejects invalid preferences', async () => {
     const invalid = await request(app)
       .put('/api/v1/accessibility/preferences')
