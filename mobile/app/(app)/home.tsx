@@ -11,7 +11,7 @@ import { EmptyState } from '@/src/components/common/EmptyState';
 import { ErrorState } from '@/src/components/common/ErrorState';
 import { AppModal } from '@/src/components/common/AppModal';
 import { Button } from '@/src/components/common/Button';
-import { DashboardSkeleton } from '@/src/components/common/Skeleton';
+import { DashboardSkeleton, ListSkeleton } from '@/src/components/common/Skeleton';
 import { BalanceCard } from '@/src/components/banking/BalanceCard';
 import { QuickActions } from '@/src/components/banking/QuickActions';
 import { TransactionRow } from '@/src/components/banking/TransactionRow';
@@ -20,6 +20,7 @@ import { useAuth } from '@/src/features/auth/context/AuthContext';
 import { getBalance } from '@/src/features/dashboard/services/account.service';
 import { getTransactions } from '@/src/features/transactions/services/transaction.service';
 import { useScreenGuidance } from '@/src/hooks/useScreenGuidance';
+import { useFeedback } from '@/src/services/feedback/FeedbackProvider';
 import { toApiError } from '@/src/api/client';
 import { firstName } from '@/src/utils/format';
 import type { BalanceSummary, Transaction } from '@/src/types/models';
@@ -35,6 +36,7 @@ export default function HomeScreen() {
   const theme = useAppTheme();
   const router = useRouter();
   const { user, account, refreshAccount } = useAuth();
+  const { announce } = useFeedback();
   useScreenGuidance('Home', 'Your account dashboard shows your balance, quick actions and recent activity.', 'Transfer money');
   const [balance, setBalance] = useState<BalanceSummary | null>(null);
   const [recent, setRecent] = useState<Transaction[]>([]);
@@ -42,6 +44,13 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notificationsVisible, setNotificationsVisible] = useState(false);
+
+  const openNotifications = () => {
+    setNotificationsVisible(true);
+    announce("Notifications. You're all caught up. New transfers and account activity will appear here.", {
+      force: true
+    });
+  };
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -108,7 +117,8 @@ export default function HomeScreen() {
             <IconButton
               icon={Bell}
               label="Notifications"
-              onPress={() => setNotificationsVisible(true)}
+              hint="Open your notifications."
+              onPress={openNotifications}
               variant="surface"
               size={42}
             />
@@ -142,9 +152,11 @@ export default function HomeScreen() {
             <View style={styles.section}>
               <SectionHeader title="Recent Transactions" actionLabel="See all" onAction={() => router.push('/transactions')} />
               {loading ? (
-                <View style={styles.inlineLoading}>
-                  <Text style={[styles.inlineLoadingText, { color: theme.colors.textSecondary }]}>Refreshing activity…</Text>
-                </View>
+                <Card padded={false} style={styles.transactionCard}>
+                  <View style={styles.transactionList}>
+                    <ListSkeleton rows={4} />
+                  </View>
+                </Card>
               ) : recent.length ? (
                 <Card padded={false} style={styles.transactionCard}>
                   <View style={styles.transactionList}>
@@ -199,7 +211,5 @@ const styles = StyleSheet.create({
   section: { marginTop: 24 },
   transactionCard: { overflow: 'hidden', marginTop: 10 },
   transactionList: { paddingHorizontal: 16, paddingVertical: 6 },
-  divider: { height: StyleSheet.hairlineWidth, marginLeft: 56 },
-  inlineLoading: { paddingVertical: 22, alignItems: 'center' },
-  inlineLoadingText: { fontSize: 12 }
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: 56 }
 });

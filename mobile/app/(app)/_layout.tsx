@@ -88,7 +88,6 @@ export default function AppTabLayout() {
           tabBarIcon: ({ color, focused }) => <UserRound size={22} color={iconColor(focused)} strokeWidth={focused ? 2.5 : 2} />
         }}
       />
-      <Tabs.Screen name="account" options={{ href: null }} />
       <Tabs.Screen name="research" options={{ href: null }} />
     </Tabs>
   );

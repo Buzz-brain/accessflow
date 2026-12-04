@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/src/components/common/AppText';
-import { useFocusEffect } from 'expo-router';
+import { Redirect, useFocusEffect } from 'expo-router';
 import { Building2, CreditCard, Landmark, ShieldCheck, Volume2 } from 'lucide-react-native';
 import { Screen } from '@/src/components/common/Screen';
 import { AppHeader } from '@/src/components/common/AppHeader';
@@ -16,11 +16,12 @@ import { useAuth } from '@/src/features/auth/context/AuthContext';
 import { useFeedback } from '@/src/services/feedback/FeedbackProvider';
 import { ACCOUNT_REVEAL_SCOPE } from '@/src/services/privacy/privacyScopes';
 import { useScreenGuidance } from '@/src/hooks/useScreenGuidance';
+import { SplashScreen } from '@/src/screens/SplashScreen';
 import { formatAccountNumber } from '@/src/utils/money';
 
 export default function AccountScreen() {
   const theme = useAppTheme();
-  const { account, refreshAccount } = useAuth();
+  const { status, account, refreshAccount } = useAuth();
   const { announce } = useFeedback();
   const reveal = useSensitiveReveal(ACCOUNT_REVEAL_SCOPE, 'Account information', 'accountNumber');
   useScreenGuidance('Account details', 'Review your account name, number, bank and balance.', 'Tap a detail to hear it');
@@ -44,9 +45,12 @@ export default function AccountScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void load();
-    }, [load])
+      if (status === 'signedIn') void load();
+    }, [load, status])
   );
+
+  if (status === 'bootstrapping') return <SplashScreen />;
+  if (status === 'signedOut') return <Redirect href="/login" />;
 
   const rows = account
     ? [
