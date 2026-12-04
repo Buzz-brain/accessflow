@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   PRIVACY_MESSAGES,
+  maskSensitiveValue,
+  privacySafeDisplayValue,
   privacySafeLabel,
   privacySafeValue,
   isSecretInput
@@ -27,6 +29,18 @@ test('privacySafeLabel combines labels with safe values', () => {
     privacySafeLabel('Account number', '0123456789', 'accountNumber', true, true),
     'Account number: 0123456789'
   );
+});
+
+test('maskSensitiveValue preserves number shape for balances and account numbers', () => {
+  assert.equal(maskSensitiveValue('₦25,000', 'balance'), '₦••,•••');
+  assert.equal(maskSensitiveValue('0123 456 7890', 'accountNumber'), '•••• ••• ••••');
+  assert.equal(maskSensitiveValue('Rent', 'narration'), '••••••');
+});
+
+test('privacySafeDisplayValue shows masked placeholders only while hidden', () => {
+  assert.equal(privacySafeDisplayValue('₦25,000', 'balance', true), '₦••,•••');
+  assert.equal(privacySafeDisplayValue('₦25,000', 'balance', true, true), '₦25,000');
+  assert.equal(privacySafeDisplayValue('₦25,000', 'balance', false), '₦25,000');
 });
 
 test('secret inputs are detected from secure flags and text content types', () => {

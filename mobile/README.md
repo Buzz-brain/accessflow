@@ -104,7 +104,7 @@ Documentation:
 - `docs/screen-reader-checklist.md` — manual TalkBack/VoiceOver procedure
 - `docs/correction-verification-report.md` — automated/component-tested/manually device-tested/NOT VERIFIED evidence and current results
 
-Current automated results: typecheck passed, lint passed, 39/39 Node tests passed and web export passed. Native screen-reader results are **NOT VERIFIED** until the checklist is completed on a device. The short summary below is not a substitute for that record.
+Current automated results: typecheck passed, lint passed, 45/45 Node tests passed and web export passed. Native screen-reader results are **NOT VERIFIED** until the checklist is completed on a device. The short summary below is not a substitute for that record.
 
 Device verification checklist (Android TalkBack and iOS VoiceOver):
 

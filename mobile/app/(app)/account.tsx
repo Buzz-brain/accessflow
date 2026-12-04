@@ -14,6 +14,7 @@ import { useSensitiveReveal } from '@/src/features/accessibility/hooks/useSensit
 import { useAppTheme } from '@/src/theme/ThemeProvider';
 import { useAuth } from '@/src/features/auth/context/AuthContext';
 import { useFeedback } from '@/src/services/feedback/FeedbackProvider';
+import { ACCOUNT_REVEAL_SCOPE } from '@/src/services/privacy/privacyScopes';
 import { useScreenGuidance } from '@/src/hooks/useScreenGuidance';
 import { formatAccountNumber } from '@/src/utils/money';
 
@@ -21,7 +22,7 @@ export default function AccountScreen() {
   const theme = useAppTheme();
   const { account, refreshAccount } = useAuth();
   const { announce } = useFeedback();
-  const reveal = useSensitiveReveal('account-details', 'Account details', 'accountNumber');
+  const reveal = useSensitiveReveal(ACCOUNT_REVEAL_SCOPE, 'Account information', 'accountNumber');
   useScreenGuidance('Account details', 'Review your account name, number, bank and balance.', 'Tap a detail to hear it');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -59,7 +60,7 @@ export default function AccountScreen() {
         { label: 'Bank', value: account.bankName, field: 'financial' as const, icon: Building2 },
         { label: 'Account type', value: account.accountType, field: 'financial' as const, icon: ShieldCheck },
         { label: 'Currency', value: account.currency, field: 'financial' as const, icon: CreditCard }
-      ].map((row) => ({ ...row, displayValue: reveal.safeValue(row.value, row.field) }))
+      ].map((row) => ({ ...row, displayValue: reveal.safeDisplayValue(row.value, row.field) }))
     : [];
 
   return (
@@ -87,6 +88,7 @@ export default function AccountScreen() {
                 currency={account.currency}
                 accountNumber={account.accountNumber}
                 bankName={account.bankName}
+                revealScope={ACCOUNT_REVEAL_SCOPE}
               />
             </View>
 
@@ -127,8 +129,8 @@ export default function AccountScreen() {
                 ))}
               </Card>
               <PrivacyRevealButton
-                scope="account-details"
-                displayName="Account details"
+                scope={ACCOUNT_REVEAL_SCOPE}
+                displayName="Account information"
                 field="accountNumber"
                 style={styles.revealButton}
               />

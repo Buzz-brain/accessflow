@@ -31,7 +31,7 @@ Manual fine-tuning in the Accessibility Centre sends `preferredAccessibilityMode
 
 Privacy mode is persisted through the backend accessibility preferences. While preferences are loading, the app treats sensitive information as protected.
 
-Sensitive fields are masked in visible labels, accessibility labels and speech until the user deliberately chooses a reveal control:
+Sensitive fields use masked placeholders in visible text and privacy-safe messages in accessibility labels and speech until the user deliberately chooses a reveal control:
 
 - balances
 - account numbers
@@ -40,7 +40,7 @@ Sensitive fields are masked in visible labels, accessibility labels and speech u
 - narrations
 - general transaction details
 
-`src/services/privacy/privacyLabels.ts` supplies privacy-safe labels and values. `src/features/accessibility/hooks/useSensitiveReveal.ts` owns per-scope reveal state and announces reveal/hide actions. `PrivacyRevealButton` exposes the intentional reveal control. Reveal scopes are separated by record/screen, including per-transaction rows, transfer read-back and review details, so one deliberate reveal does not unlock unrelated records.
+`src/services/privacy/privacyLabels.ts` supplies privacy-safe labels, hidden-value messages and masked display values. `src/features/accessibility/hooks/useSensitiveReveal.ts` owns per-scope reveal state and announces reveal/hide actions. `PrivacyRevealButton` exposes the intentional reveal control. Reveal scopes are separated by record/screen where records differ, including per-transaction rows, transfer read-back and review details, so one deliberate reveal does not unlock unrelated records. The balance card and account-details list intentionally share the `account-overview` scope so one control reveals the same account consistently. The reveal control is absent when privacy mode is off.
 
 When privacy mode is enabled, reveal state is cleared. Signing out, resetting preferences or disabling privacy mode also clears or relaxes reveal state appropriately.
 

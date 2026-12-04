@@ -3,6 +3,7 @@ import { Text } from '@/src/components/common/AppText';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { IconButton } from '@/src/components/common/IconButton';
 import { useSensitiveReveal } from '@/src/features/accessibility/hooks/useSensitiveReveal';
+import { ACCOUNT_REVEAL_SCOPE } from '@/src/services/privacy/privacyScopes';
 import { useAppTheme } from '@/src/theme/ThemeProvider';
 import { formatAccountNumber, formatKobo } from '@/src/utils/money';
 
@@ -11,36 +12,46 @@ interface BalanceCardProps {
   currency: string;
   accountNumber: string;
   bankName: string;
+  revealScope?: string;
 }
 
-export function BalanceCard({ balanceKobo, currency, accountNumber, bankName }: BalanceCardProps) {
+export function BalanceCard({ balanceKobo, currency, accountNumber, bankName, revealScope = ACCOUNT_REVEAL_SCOPE }: BalanceCardProps) {
   const theme = useAppTheme();
-  const reveal = useSensitiveReveal('balance', 'Account balance', 'balance');
+  const reveal = useSensitiveReveal(revealScope, 'Account information', 'balance');
   const formattedBalance = formatKobo(balanceKobo, currency);
-  const amount = reveal.safeValue(formattedBalance, 'balance');
-  const protectedAccountNumber = reveal.safeValue(formatAccountNumber(accountNumber), 'accountNumber');
+  const formattedAccount = formatAccountNumber(accountNumber);
+  const amount = reveal.safeDisplayValue(formattedBalance, 'balance');
+  const protectedAccountNumber = reveal.safeDisplayValue(formattedAccount, 'accountNumber');
+  const accessibilityLabel = `${reveal.safeLabel('Available balance', formattedBalance, 'balance')}. ${reveal.safeLabel(
+    'Account number',
+    formattedAccount,
+    'accountNumber'
+  )}`;
 
   return (
     <View
       style={[styles.card, theme.shadows.raised, { backgroundColor: theme.colors.primary }]}
       accessible
-      accessibilityLabel={reveal.safeLabel('Available balance', formattedBalance, 'balance')}
+      accessibilityLabel={accessibilityLabel}
     >
       <View style={styles.glowA} />
       <View style={styles.glowB} />
       <View style={styles.top}>
-        <View>
+        <View style={styles.copy}>
           <Text style={[styles.eyebrow, { color: theme.colors.textOnPrimary, opacity: 0.8, fontSize: theme.typography.caption }]}>AVAILABLE BALANCE</Text>
           <Text style={[styles.amount, { color: theme.colors.textOnPrimary, fontSize: theme.typography.financialLarge }]}>{amount}</Text>
         </View>
-        <IconButton
-          icon={reveal.hidden ? EyeOff : Eye}
-          label={reveal.hidden ? 'Show balance' : 'Hide balance'}
-          onPress={reveal.toggle}
-          variant="transparent"
-          size={40}
-          color={theme.colors.textOnPrimary}
-        />
+        {reveal.privacyProtected ? (
+          <IconButton
+            icon={reveal.hidden ? EyeOff : Eye}
+            label={reveal.hidden ? 'Show account information' : 'Hide account information'}
+            hint={reveal.hidden ? 'Show your balance and account number.' : 'Hide your balance and account number.'}
+            onPress={reveal.toggle}
+            variant="transparent"
+            size={40}
+            color={theme.colors.textOnPrimary}
+          />
+        ) : null}
       </View>
       <View style={styles.footer}>
         <View style={styles.accountChip}>
@@ -80,6 +91,7 @@ const styles = StyleSheet.create({
     left: -40
   },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', zIndex: 2 },
+  copy: { flex: 1, paddingRight: 12 },
   eyebrow: { color: 'rgba(255,255,255,0.72)', fontWeight: '600', letterSpacing: 1.2 },
   amount: { color: '#FFFFFF', fontWeight: '700', letterSpacing: -0.8, marginTop: 8 },
   footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', zIndex: 2, gap: 10 },

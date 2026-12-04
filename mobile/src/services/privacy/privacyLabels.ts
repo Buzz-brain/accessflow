@@ -27,6 +27,24 @@ export function privacySafeValue(
   return PRIVACY_MESSAGES[field];
 }
 
+export function maskSensitiveValue(value: string, field: SensitiveField): string {
+  if (!value) return value;
+  if (field === 'balance' || field === 'amount' || field === 'accountNumber') {
+    return value.replace(/[0-9]/g, '•');
+  }
+  return '••••••';
+}
+
+export function privacySafeDisplayValue(
+  value: string,
+  field: SensitiveField,
+  privacyProtected: boolean,
+  revealed = false
+): string {
+  if (!privacyProtected || revealed) return value;
+  return maskSensitiveValue(value, field);
+}
+
 export function privacySafeLabel(
   label: string,
   value: string,
