@@ -1,7 +1,9 @@
 import { AccessibilityInfo, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { selectSpeechVoice, type SelectedSpeechVoice } from '@/src/services/feedback/speechVoice';
+
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { usePreferences } from '@/src/features/accessibility/context/PreferencesContext';
 import { isSimplifiedGuidance } from '@/src/features/accessibility/mam/mamAccessibilityRegistry';
 import type { AccessibilityFeedback, FeedbackType } from '@/src/types/api';
@@ -73,6 +75,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const speechGeneration = useRef(0);
   const speakItemRef = useRef<(item: QueuedSpeech) => void>(() => undefined);
   const queue = useMemo(() => new SpeechQueue(), []);
+  const voiceRef = useRef<SelectedSpeechVoice | null>(null);
   const simplifiedNavigation = isSimplifiedGuidance(preferences);
 
   useEffect(() => {
@@ -94,6 +97,20 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    void Speech.getAvailableVoicesAsync()
+      .then((voices) => {
+        if (active) voiceRef.current = selectSpeechVoice(voices);
+      })
+      .catch(() => {
+        if (active) voiceRef.current = {};
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const advanceQueue = useCallback(() => {
     const next = queue.complete();
     if (next) speakItemRef.current(next);
@@ -105,8 +122,13 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       const generation = speechGeneration.current + 1;
       speechGeneration.current = generation;
       setSpeechState('speaking');
+      const selected = voiceRef.current ?? {};
+      const voiceOptions = {
+        ...(selected.language ? { language: selected.language } : {}),
+        ...(selected.voice ? { voice: selected.voice } : {})
+      };
       void Speech.speak(item.text, {
-        language: Platform.OS === 'web' ? 'en-US' : 'en-NG',
+        ...voiceOptions,
         rate: item.rate,
         pitch: Platform.OS === 'ios' ? 1 : 1.02,
         onStart: () => {
@@ -126,7 +148,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     [advanceQueue]
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     speakItemRef.current = speakItem;
   }, [speakItem]);
 
