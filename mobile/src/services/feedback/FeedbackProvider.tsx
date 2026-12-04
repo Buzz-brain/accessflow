@@ -253,6 +253,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const announce = useCallback(
     (message: string, options: AnnounceOptions = {}) => {
       const now = Date.now();
+      const effectiveScreenReaderEnabled = Platform.OS === 'web' ? false : screenReaderEnabled;
       const decision = resolveGuidance(
         {
           message,
@@ -273,7 +274,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
           financialAnnouncementsEnabled: preferences.financialAnnouncementsEnabled,
           privacyMode: preferences.privacyMode || preferencesLoading,
           voiceSpeed: preferences.voiceSpeed,
-          screenReaderEnabled,
+          screenReaderEnabled: effectiveScreenReaderEnabled,
           simplifiedNavigation
         },
         lastAnnouncement.current,
@@ -348,7 +349,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const previewVoice = useCallback(() => {
     const preview = resolveVoicePreview({
       voiceGuidanceEnabled: preferences.voiceGuidanceEnabled,
-      screenReaderEnabled
+      screenReaderEnabled: Platform.OS === 'web' ? false : screenReaderEnabled
     });
     if (!preview.shouldAnnounce) {
       stopSpeech();
