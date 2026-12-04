@@ -299,7 +299,7 @@ const styles = StyleSheet.create({
   sectionTitle: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
   sectionText: { fontSize: 16, fontWeight: '600', letterSpacing: -0.1 },
   settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 14 },
-  settingBlock: { gap: 10, paddingVertical: 14 },
+  settingBlock: { gap: 10, paddingVertical: 14, paddingLeft: 16 },
   settingCopy: { flex: 1, gap: 3 },
   settingLabel: { fontSize: 14, fontWeight: '600' },
   settingHint: { fontSize: 12, lineHeight: 17 },
