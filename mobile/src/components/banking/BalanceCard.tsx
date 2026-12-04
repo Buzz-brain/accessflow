@@ -17,7 +17,7 @@ interface BalanceCardProps {
 
 export function BalanceCard({ balanceKobo, currency, accountNumber, bankName, revealScope = ACCOUNT_REVEAL_SCOPE }: BalanceCardProps) {
   const theme = useAppTheme();
-  const reveal = useSensitiveReveal(revealScope, 'Account information', 'balance');
+  const reveal = useSensitiveReveal(revealScope, 'Account balance', 'balance');
   const formattedBalance = formatKobo(balanceKobo, currency);
   const formattedAccount = formatAccountNumber(accountNumber);
   const amount = reveal.safeDisplayValue(formattedBalance, 'balance');

@@ -47,9 +47,6 @@ export default function HomeScreen() {
 
   const openNotifications = () => {
     setNotificationsVisible(true);
-    announce("Notifications. You're all caught up. New transfers and account activity will appear here.", {
-      force: true
-    });
   };
 
   const load = useCallback(async (isRefresh = false) => {
