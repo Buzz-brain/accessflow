@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { usePreferences } from '@/src/features/accessibility/context/PreferencesContext';
 import { useFeedback } from '@/src/services/feedback/FeedbackProvider';
 import {
@@ -11,18 +11,23 @@ import {
 export function useSensitiveReveal(scope: string, displayName: string, field: SensitiveField = 'financial') {
   const { privacyProtected, revealedScopes, setScopeRevealed } = usePreferences();
   const { announce } = useFeedback();
-  const revealed = privacyProtected ? Boolean(revealedScopes[scope]) : true;
+  const [manuallyHidden, setManuallyHidden] = useState(false);
+  const revealed = privacyProtected ? Boolean(revealedScopes[scope]) : !manuallyHidden;
   const hidden = !revealed;
 
+  useEffect(() => {
+    setManuallyHidden(false);
+  }, [privacyProtected]);
+
   const reveal = useCallback(() => {
-    if (!privacyProtected) return;
-    setScopeRevealed(scope, true);
+    if (privacyProtected) setScopeRevealed(scope, true);
+    else setManuallyHidden(false);
     announce(`${displayName} revealed.`, { type: 'info', force: true, privacyOverride: true });
   }, [announce, displayName, privacyProtected, scope, setScopeRevealed]);
 
   const hide = useCallback(() => {
-    if (!privacyProtected) return;
-    setScopeRevealed(scope, false);
+    if (privacyProtected) setScopeRevealed(scope, false);
+    else setManuallyHidden(true);
     announce(`${displayName} hidden.`, { type: 'info', force: true, privacyOverride: true });
   }, [announce, displayName, privacyProtected, scope, setScopeRevealed]);
 

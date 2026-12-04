@@ -40,7 +40,7 @@ Sensitive fields use masked placeholders in visible text and privacy-safe messag
 - narrations
 - general transaction details
 
-`src/services/privacy/privacyLabels.ts` supplies privacy-safe labels, hidden-value messages and masked display values. `src/features/accessibility/hooks/useSensitiveReveal.ts` owns per-scope reveal state and announces reveal/hide actions. `PrivacyRevealButton` exposes the intentional reveal control. Reveal scopes are separated by record/screen where records differ, including per-transaction rows, transfer read-back and review details, so one deliberate reveal does not unlock unrelated records. The balance card and account-details list intentionally share the `account-overview` scope so one control reveals the same account consistently. The reveal control is absent when privacy mode is off.
+`src/services/privacy/privacyLabels.ts` supplies privacy-safe labels, hidden-value messages and masked display values. `src/features/accessibility/hooks/useSensitiveReveal.ts` owns per-scope reveal state and announces reveal/hide actions. `PrivacyRevealButton` exposes the intentional reveal control. Reveal scopes are separated by record/screen where records differ, including per-transaction rows, transfer read-back and review details, so one deliberate reveal does not unlock unrelated records. The balance card and account-details list intentionally share the `account-overview` scope so one control reveals the same account consistently. When privacy mode is off, the balance-card eye still allows a temporary manual hide/reveal.
 
 When privacy mode is enabled, reveal state is cleared. Signing out, resetting preferences or disabling privacy mode also clears or relaxes reveal state appropriately.
 

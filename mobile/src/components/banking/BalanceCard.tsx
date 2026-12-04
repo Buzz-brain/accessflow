@@ -41,17 +41,15 @@ export function BalanceCard({ balanceKobo, currency, accountNumber, bankName, re
           <Text style={[styles.eyebrow, { color: theme.colors.textOnPrimary, opacity: 0.8, fontSize: theme.typography.caption }]}>AVAILABLE BALANCE</Text>
           <Text style={[styles.amount, { color: theme.colors.textOnPrimary, fontSize: theme.typography.financialLarge }]}>{amount}</Text>
         </View>
-        {reveal.privacyProtected ? (
-          <IconButton
-            icon={reveal.hidden ? EyeOff : Eye}
-            label={reveal.hidden ? 'Show account information' : 'Hide account information'}
-            hint={reveal.hidden ? 'Show your balance and account number.' : 'Hide your balance and account number.'}
-            onPress={reveal.toggle}
-            variant="transparent"
-            size={40}
-            color={theme.colors.textOnPrimary}
-          />
-        ) : null}
+        <IconButton
+          icon={reveal.hidden ? EyeOff : Eye}
+          label={reveal.hidden ? 'Show account information' : 'Hide account information'}
+          hint={reveal.hidden ? 'Show your balance and account number.' : 'Hide your balance and account number.'}
+          onPress={reveal.toggle}
+          variant="transparent"
+          size={40}
+          color={theme.colors.textOnPrimary}
+        />
       </View>
       <View style={styles.footer}>
         <View style={styles.accountChip}>

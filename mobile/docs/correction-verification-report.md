@@ -39,7 +39,7 @@ Node `MODULE_TYPELESS_PACKAGE_JSON` warnings in mobile tests are performance not
 | Visual accessibility | High-contrast themes define all semantic colour tokens; `layoutScale` and scaled spacing grow key controls with text size. | Automated for tokens/types; NOT VERIFIED visually |
 | Touch tolerance | `getTouchHitSlop` and key Pressables use touch tolerance; native motor-accessibility effect is not device-tested. | Component-tested; NOT VERIFIED on device |
 | Speech preview | Voice preview uses either native announcement or app speech, never both. | Component-tested; NOT VERIFIED on device |
-| Account privacy controls | Hidden balances and account numbers use masked placeholders; the balance card and account list share one intentional reveal; the eye control is absent when privacy is off. | Automated/Component-tested; NOT VERIFIED on device |
+| Account privacy controls | Hidden balances and account numbers use masked placeholders; the balance card and account list share one intentional reveal; the eye control is always available for manual hide/reveal. | Automated/Component-tested; NOT VERIFIED on device |
 | Transfer read-back | Hidden read-back suppresses reference; reveal scopes are separated where records differ; Android shows Stop/Replay guidance instead of unsupported pause/resume. | Automated/Component-tested; NOT VERIFIED on device |
 
 ## Readiness statement
