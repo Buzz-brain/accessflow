@@ -19,6 +19,7 @@ import { getTransactions } from '@/src/features/transactions/services/transactio
 import { useScreenGuidance } from '@/src/hooks/useScreenGuidance';
 import { toApiError } from '@/src/api/client';
 import { transactionDayLabel, transactionDayKey } from '@/src/utils/dates';
+import { isCreditTransaction, isDebitTransaction } from '@/src/utils/transactions';
 import type { PaginationMeta } from '@/src/types/api';
 import type { Transaction } from '@/src/types/models';
 
@@ -79,9 +80,9 @@ export default function TransactionsScreen() {
   const filteredItems = useMemo(() => {
     let list = items;
     if (filter === 'credit') {
-      list = list.filter((item) => item.direction === 'credit' || item.transactionType === 'deposit');
+      list = list.filter(isCreditTransaction);
     } else if (filter === 'debit') {
-      list = list.filter((item) => item.direction === 'debit' || item.transactionType !== 'deposit');
+      list = list.filter(isDebitTransaction);
     }
     const term = query.trim().toLowerCase();
     if (!term) return list;

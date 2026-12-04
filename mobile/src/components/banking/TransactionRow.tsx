@@ -5,6 +5,7 @@ import { useAppTheme } from '@/src/theme/ThemeProvider';
 import { formatNaira, formatSignedNaira } from '@/src/utils/money';
 import { formatDate } from '@/src/utils/dates';
 import { statusLabel, transactionTitle, transactionSubtitle } from '@/src/utils/format';
+import { isCreditTransaction } from '@/src/utils/transactions';
 import { StatusBadge } from './StatusBadge';
 import { useSensitiveReveal } from '@/src/features/accessibility/hooks/useSensitiveReveal';
 import { useAccessibilityLayer } from '@/src/features/accessibility/hooks/useAccessibilityLayer';
@@ -24,7 +25,7 @@ export function TransactionRow({
   const theme = useAppTheme();
   const { touchHitSlop } = useAccessibilityLayer();
   const reveal = useSensitiveReveal(`transaction-${transaction.id}`, 'Transaction details', 'transactionDetails');
-  const isCredit = transaction.direction === 'credit' || transaction.transactionType === 'deposit';
+  const isCredit = isCreditTransaction(transaction);
   const isPending = transaction.status === 'pending_confirmation';
   const isUnsuccessful = transaction.status === 'failed' || transaction.status === 'cancelled';
   const iconName: PhosphorTransactionIconName = isPending

@@ -449,7 +449,7 @@ Integration tests use an in-memory MongoDB replica set, so no external database 
 
 Test coverage includes registration, duplicate email, login/invalid password, protected routes, account and balance retrieval, integer-kobo conversion and amount validation, simulated transfer lifecycle, fractional transfers, insufficient funds, inactive recipients, idempotency-key reuse, concurrent confirmation, atomic rollback, duplicate confirmation, transaction ownership, accessibility preferences, custom accessibility mode, MAS formula and completeness checks, mandatory evidence, criteria snapshots, admin-only assessment data, historical weight preservation, task ownership, task metrics, duplicate task/SUS attempts, researcher session linking, participant-code filtering, de-identified export, abandonment and research export.
 
-Current verification status: backend 11 suites / 63 tests passed, backend lint passed for 79 JavaScript files, mobile typecheck/lint passed, mobile 45/45 tests passed and mobile web export passed. See `mobile/docs/correction-verification-report.md` for the automated, component-tested, manually device-tested and NOT VERIFIED evidence categories. Native TalkBack/VoiceOver results remain **NOT VERIFIED**.
+Current verification status: backend 11 suites / 63 tests passed, backend lint passed for 79 JavaScript files, mobile typecheck/lint passed, mobile 48/48 tests passed and mobile web export passed. See `mobile/docs/correction-verification-report.md` for the automated, component-tested, manually device-tested and NOT VERIFIED evidence categories. Native TalkBack/VoiceOver results remain **NOT VERIFIED**.
 
 ## Postman collection
 

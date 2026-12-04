@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Text, scaleFontSize } from '@/src/components/common/AppText';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { z } from 'zod';
 import { ArrowRight, CircleCheck, CircleX, ShieldCheck, TriangleAlert, X } from 'lucide-react-native';
 import { Screen } from '@/src/components/common/Screen';
@@ -37,6 +37,9 @@ const accessflowLogo = require('../../../temp-assets/accessflow-logo.png');
 const MIN_PROCESSING_DISPLAY_MS = 1600;
 
 type Step = 'recipient' | 'amount' | 'review' | 'success' | 'failure';
+type TabPressNavigation = {
+  addListener: (event: 'tabPress', listener: () => void) => () => void;
+};
 
 const recipientSchema = z.object({
   recipientAccountNumber: z
@@ -72,6 +75,7 @@ export default function TransferScreen() {
   const theme = useAppTheme();
   const { touchHitSlop } = useAccessibilityLayer();
   const router = useRouter();
+  const navigation = useNavigation<TabPressNavigation>();
   const { account, refreshAccount } = useAuth();
   const { preferences } = usePreferences();
   const simplified = isSimplifiedGuidance(preferences);
@@ -138,6 +142,20 @@ export default function TransferScreen() {
     setStep('recipient');
     submitting.current = false;
   }, [cancelSpeech]);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        if (step === 'success' || step === 'failure') resetTransfer();
+      };
+    }, [resetTransfer, step])
+  );
+
+  useEffect(() => {
+    return navigation.addListener('tabPress', () => {
+      if (step === 'success' || step === 'failure') resetTransfer();
+    });
+  }, [navigation, resetTransfer, step]);
 
   useEffect(() => {
     const sequence = ++lookupSequence.current;
@@ -911,6 +929,7 @@ export default function TransferScreen() {
                 label="View details"
                 onPress={() => {
                   cancelSpeech();
+                  resetTransfer();
                   router.replace(`/transactions/${resultTransaction.id}`);
                 }}
                 variant="outline"
@@ -920,6 +939,7 @@ export default function TransferScreen() {
                 label="Done"
                 onPress={() => {
                   cancelSpeech();
+                  resetTransfer();
                   router.replace('/home');
                 }}
                 size="large"

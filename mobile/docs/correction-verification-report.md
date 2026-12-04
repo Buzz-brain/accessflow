@@ -19,7 +19,7 @@ This report records the correction pass applied after source-code review of the 
 | Backend syntax lint | `npm run lint` | passed for 79 JavaScript files |
 | Mobile typecheck | `npm run typecheck` | passed |
 | Mobile lint | `npm run lint` | passed |
-| Mobile tests | `npm test` | 45/45 passed |
+| Mobile tests | `npm test` | 48/48 passed |
 | Mobile web build | `npm run build:web` | passed |
 | Whitespace check | `git diff --check` | no whitespace errors; LF/CRLF warnings only |
 
@@ -40,6 +40,7 @@ Node `MODULE_TYPELESS_PACKAGE_JSON` warnings in mobile tests are performance not
 | Touch tolerance | `getTouchHitSlop` and key Pressables use touch tolerance; native motor-accessibility effect is not device-tested. | Component-tested; NOT VERIFIED on device |
 | Speech preview | Voice preview uses either native announcement or app speech, never both. | Component-tested; NOT VERIFIED on device |
 | Account privacy controls | Hidden balances and account numbers use masked placeholders; the balance card and account list share one intentional reveal; the eye control is always available for manual hide/reveal. | Automated/Component-tested; NOT VERIFIED on device |
+| Transaction filtering | Incoming transfers appear only under Credit; outgoing transfers appear only under Debit; legacy rows fall back to transaction type. | Automated |
 | Transfer read-back | Hidden read-back suppresses reference; reveal scopes are separated where records differ; Android shows Stop/Replay guidance instead of unsupported pause/resume. | Automated/Component-tested; NOT VERIFIED on device |
 
 ## Readiness statement

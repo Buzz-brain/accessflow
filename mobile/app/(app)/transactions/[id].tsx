@@ -19,6 +19,7 @@ import { toApiError } from '@/src/api/client';
 import { formatDateTime } from '@/src/utils/dates';
 import { formatNaira, formatSignedNaira } from '@/src/utils/money';
 import { statusLabel, transactionTitle } from '@/src/utils/format';
+import { isCreditTransaction } from '@/src/utils/transactions';
 import type { Transaction } from '@/src/types/models';
 
 export default function TransactionDetailScreen() {
@@ -49,9 +50,7 @@ export default function TransactionDetailScreen() {
     void load();
   }, [load]);
 
-  const isCredit = transaction
-    ? transaction.direction === 'credit' || transaction.transactionType === 'deposit'
-    : false;
+  const isCredit = transaction ? isCreditTransaction(transaction) : false;
 
   const rows = transaction
     ? [

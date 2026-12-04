@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/src/components/common/AppText';
 import { useRouter } from 'expo-router';
-import { ArrowRight, LogOut, ShieldCheck } from 'lucide-react-native';
+import { LogOut, ShieldCheck } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { Screen } from '@/src/components/common/Screen';
 import { AppHeader } from '@/src/components/common/AppHeader';
@@ -58,13 +58,11 @@ export default function ProfileScreen() {
 
         <Card padded={false} style={styles.section}>
           <PressableRow
-            icon={ArrowRight}
             label="My Accounts"
             value={accountReveal.safeValue(account ? formatAccountNumber(account.accountNumber) : '—', 'accountNumber')}
             onPress={() => router.push('/account')}
           />
           <PressableRow
-            icon={ArrowRight}
             label="Accessibility Settings"
             value="Open Accessibility Centre"
             onPress={() => router.push('/accessibility')}
@@ -77,9 +75,9 @@ export default function ProfileScreen() {
               onPress={() => router.push('/research')}
             />
           ) : null}
-          <PressableRow icon={ArrowRight} label="Security Settings" value="PIN, password and session controls" />
-          <PressableRow icon={ArrowRight} label="Help &amp; Support" value="Contact AccessFlow support" />
-          <PressableRow icon={ArrowRight} label="About AccessFlow" value="Research prototype v1.0" />
+          <PressableRow label="Security Settings" value="PIN, password and session controls" />
+          <PressableRow label="Help &amp; Support" value="Contact AccessFlow support" />
+          <PressableRow label="About AccessFlow" value="Research prototype v1.0" />
         </Card>
 
         <PrivacyRevealButton
@@ -118,7 +116,7 @@ function PressableRow({
   value,
   onPress
 }: {
-  icon: LucideIcon;
+  icon?: LucideIcon;
   label: string;
   value: string;
   onPress?: () => void;
@@ -141,14 +139,13 @@ function PressableRow({
       hitSlop={{ top: touchHitSlop, bottom: touchHitSlop, left: touchHitSlop, right: touchHitSlop }}
       style={[styles.row, { borderBottomColor: theme.colors.border }]}
     >
-      <Icon size={17} color={theme.colors.primary} />
+      {Icon ? <Icon size={17} color={theme.colors.primary} /> : null}
       <View style={styles.rowCopy}>
         <Text style={[styles.rowLabel, { color: theme.colors.textSecondary, fontSize: theme.typography.secondary }]}>
           {label}
         </Text>
         <Text style={[styles.rowValue, { color: theme.colors.text, fontSize: theme.typography.body }]}>{value}</Text>
       </View>
-      <ArrowRight size={16} color={theme.colors.textSecondary} />
     </Pressable>
   );
 }
