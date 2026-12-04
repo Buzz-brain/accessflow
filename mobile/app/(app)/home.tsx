@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/src/components/common/AppText';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { ArrowLeftRight, Bell, CreditCard, ReceiptText, ShieldCheck, Wallet } from 'lucide-react-native';
 import { Screen } from '@/src/components/common/Screen';
 import { Card } from '@/src/components/common/Card';
@@ -62,7 +62,13 @@ export default function HomeScreen() {
         getBalance(),
         getTransactions({ page: 1, limit: 4 })
       ]);
-      if (balanceResponse.data) setBalance(balanceResponse.data);
+      if (balanceResponse.data) {
+        setBalance(balanceResponse.data);
+        announce(`${balanceResponse.data.balance} ${balanceResponse.data.currency} balance available.`, {
+          type: 'info',
+          force: true,
+        });
+      }
       if (transactionsResponse.data) setRecent(transactionsResponse.data);
     } catch (loadError) {
       setError(toApiError(loadError).message);
@@ -70,13 +76,7 @@ export default function HomeScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [refreshAccount]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load])
-  );
+  }, [refreshAccount, announce]);
 
   const displayBalance = balance ?? (account
     ? {
