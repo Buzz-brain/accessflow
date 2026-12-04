@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/src/components/common/AppText';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { ArrowLeftRight, Bell, CreditCard, ReceiptText, ShieldCheck, Wallet } from 'lucide-react-native';
 import { Screen } from '@/src/components/common/Screen';
 import { Card } from '@/src/components/common/Card';
@@ -77,6 +77,12 @@ export default function HomeScreen() {
       setRefreshing(false);
     }
   }, [refreshAccount, announce]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
 
   const displayBalance = balance ?? (account
     ? {
