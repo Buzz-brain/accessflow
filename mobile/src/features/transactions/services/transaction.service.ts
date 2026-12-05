@@ -31,8 +31,11 @@ export async function reviewTransfer(input: {
   });
 }
 
-export async function confirmTransfer(id: string) {
-  return apiPost<{ transaction: Transaction }>(endpoints.transactions.confirm(id), { confirmed: true });
+export async function confirmTransfer(id: string, transactionPin: string) {
+  return apiPost<{ transaction: Transaction }>(endpoints.transactions.confirm(id), {
+    confirmed: true,
+    transactionPin
+  });
 }
 
 export async function cancelTransfer(id: string, reason?: string) {

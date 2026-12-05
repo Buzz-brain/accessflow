@@ -1,5 +1,5 @@
 const { startTestDb, stopTestDb } = require('../helpers/db');
-const { app, request, register, login, authHeader } = require('../helpers/api');
+const { app, request, register, login, authHeader, transactionPin } = require('../helpers/api');
 const { Account, Transaction, User } = require('../../models');
 
 const getBalance = async (token) => {
@@ -21,9 +21,9 @@ describe('Banking API', () => {
     sender = await register({ fullName: 'Sender Test' });
     recipient = await register({ fullName: 'Recipient Test' });
     outsider = await register({ fullName: 'Outsider Test' });
-    senderToken = await login(sender.email);
-    recipientToken = await login(recipient.email);
-    outsiderToken = await login(outsider.email);
+    senderToken = await login(sender.phoneNumber);
+    recipientToken = await login(recipient.phoneNumber);
+    outsiderToken = await login(outsider.phoneNumber);
   });
 
   afterAll(stopTestDb);
@@ -108,7 +108,7 @@ describe('Banking API', () => {
     const confirmed = await request(app)
       .post(`/api/v1/transactions/${transactionId}/confirm`)
       .set(authHeader(senderToken))
-      .send({ confirmed: true });
+      .send({ confirmed: true, transactionPin });
 
     expect(confirmed.status).toBe(200);
     expect(confirmed.body.data.transaction.status).toBe('successful');
@@ -120,7 +120,7 @@ describe('Banking API', () => {
     const duplicate = await request(app)
       .post(`/api/v1/transactions/${transactionId}/confirm`)
       .set(authHeader(senderToken))
-      .send({ confirmed: true });
+      .send({ confirmed: true, transactionPin });
 
     expect(duplicate.status).toBe(409);
     expect(duplicate.body.code).toBe('ALREADY_PROCESSED');
@@ -206,7 +206,7 @@ describe('Banking API', () => {
     const confirmed = await request(app)
       .post(`/api/v1/transactions/${review.body.data.transaction.id}/confirm`)
       .set(authHeader(senderToken))
-      .send({ confirmed: true });
+      .send({ confirmed: true, transactionPin });
     expect(confirmed.status).toBe(200);
 
     expect(await getBalance(senderToken)).toBeCloseTo(senderBefore - 0.01, 2);
@@ -255,8 +255,8 @@ describe('Banking API', () => {
     const id = review.body.data.transaction.id;
 
     const results = await Promise.all([
-      request(app).post(`/api/v1/transactions/${id}/confirm`).set(authHeader(senderToken)).send({ confirmed: true }),
-      request(app).post(`/api/v1/transactions/${id}/confirm`).set(authHeader(senderToken)).send({ confirmed: true })
+      request(app).post(`/api/v1/transactions/${id}/confirm`).set(authHeader(senderToken)).send({ confirmed: true, transactionPin }),
+      request(app).post(`/api/v1/transactions/${id}/confirm`).set(authHeader(senderToken)).send({ confirmed: true, transactionPin })
     ]);
 
     expect(results.filter((result) => result.status === 200)).toHaveLength(1);
@@ -280,7 +280,7 @@ describe('Banking API', () => {
     const failed = await request(app)
       .post(`/api/v1/transactions/${id}/confirm`)
       .set(authHeader(senderToken))
-      .send({ confirmed: true });
+      .send({ confirmed: true, transactionPin });
     creditSpy.mockRestore();
     consoleSpy.mockRestore();
 

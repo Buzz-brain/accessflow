@@ -4,7 +4,7 @@ import { Text } from '@/src/components/common/AppText';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Redirect, useRouter } from 'expo-router';
-import { Eye, EyeOff, LockKeyhole, Mail, Phone, UserRound } from 'lucide-react-native';
+import { AtSign, Eye, EyeOff, KeyRound, LockKeyhole, Mail, Phone, UserRound } from 'lucide-react-native';
 import { Screen } from '@/src/components/common/Screen';
 import { AppHeader } from '@/src/components/common/AppHeader';
 import { Card } from '@/src/components/common/Card';
@@ -18,20 +18,32 @@ import { useScreenGuidance } from '@/src/hooks/useScreenGuidance';
 import { useToast } from '@/src/components/common/ToastProvider';
 import { toApiError } from '@/src/api/client';
 import { formatKoboForSpeech } from '@/src/services/feedback/spokenGuidance';
+import { isValidNigerianPhone, normalizeNigerianPhone } from '@/src/utils/phone';
 
 const accessflowLogo = require('../../temp-assets/accessflow-logo.png');
 
-const schema = z.object({
-  fullName: z.string().trim().min(2, 'Enter your full name').max(100, 'Name is too long'),
-  email: z.string().min(1, 'Enter your email address').email('Enter a valid email address'),
-  phoneNumber: z.string().trim().regex(/^\+?[\d\s()-]{7,20}$/, 'Enter a valid phone number'),
-  password: z
-    .string()
-    .min(8, 'Use at least 8 characters')
-    .max(128, 'Password is too long')
-    .regex(/[A-Za-z]/, 'Include at least one letter')
-    .regex(/\d/, 'Include at least one number')
-});
+const schema = z
+  .object({
+    fullName: z.string().trim().min(2, 'Enter your full name').max(100, 'Name is too long'),
+    email: z.string().min(1, 'Enter your email address').email('Enter a valid email address'),
+    phoneNumber: z.string().trim().refine(isValidNigerianPhone, 'Enter a valid Nigerian mobile number'),
+    username: z
+      .string()
+      .trim()
+      .refine((value) => !value || /^[a-zA-Z0-9_]{3,30}$/.test(value), 'Username must be 3-30 letters, numbers or underscore'),
+    password: z
+      .string()
+      .min(8, 'Use at least 8 characters')
+      .max(128, 'Password is too long')
+      .regex(/[A-Za-z]/, 'Include at least one letter')
+      .regex(/\d/, 'Include at least one number'),
+    transactionPin: z.string().regex(/^\d{4}$/, 'Enter a 4-digit transaction PIN'),
+    confirmPin: z.string().regex(/^\d{4}$/, 'Confirm your 4-digit transaction PIN')
+  })
+  .refine((value) => value.transactionPin === value.confirmPin, {
+    path: ['confirmPin'],
+    message: 'Transaction PINs do not match'
+  });
 
 type RegisterForm = z.infer<typeof schema>;
 
@@ -44,10 +56,14 @@ export default function RegisterScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const { control, handleSubmit, formState: { errors, isSubmitting } } = useForm<RegisterForm>({
-    defaultValues: { fullName: '', email: '', phoneNumber: '', password: '' }
+    defaultValues: { fullName: '', email: '', phoneNumber: '', username: '', password: '', transactionPin: '', confirmPin: '' }
   });
 
-  useScreenGuidance('Register', 'Create your AccessFlow account with your name, email, phone number and password.', 'Register');
+  useScreenGuidance(
+    'Register',
+    'Create your AccessFlow account with your name, Nigerian phone number, password and a 4-digit transaction PIN.',
+    'Register'
+  );
 
   if (status === 'signedIn') return <Redirect href="/home" />;
 
@@ -59,11 +75,14 @@ export default function RegisterScreen() {
       return;
     }
     try {
+      const normalizedPhone = normalizeNigerianPhone(parsed.data.phoneNumber) ?? parsed.data.phoneNumber.trim();
       const response = await registerAccount({
         fullName: parsed.data.fullName.trim(),
-        email: parsed.data.email.trim(),
-        phoneNumber: parsed.data.phoneNumber.trim(),
-        password: parsed.data.password
+        email: parsed.data.email.trim().toLowerCase(),
+        phoneNumber: normalizedPhone,
+        username: parsed.data.username.trim() || undefined,
+        password: parsed.data.password,
+        transactionPin: parsed.data.transactionPin
       });
       if (!response.data) throw new Error('Registration response was incomplete.');
       const balanceResponse = await getBalance().catch(() => null);
@@ -150,8 +169,8 @@ export default function RegisterScreen() {
             name="phoneNumber"
             render={({ field }) => (
               <Input
-                label="Phone number"
-                placeholder="+2348012345678"
+                label="Nigerian mobile number"
+                placeholder="0915 580 2922"
                 leftAdornment={<Phone size={18} color={theme.colors.textSecondary} />}
                 keyboardType="phone-pad"
                 autoCorrect={false}
@@ -159,6 +178,26 @@ export default function RegisterScreen() {
                 variant="soft"
                 labelMode="floating"
                 error={errors.phoneNumber?.message}
+                value={field.value}
+                onChangeText={field.onChange}
+                onBlur={field.onBlur}
+              />
+            )}
+          />
+          <Controller
+            control={control}
+            name="username"
+            render={({ field }) => (
+              <Input
+                label="Username (optional)"
+                placeholder="Choose a username"
+                leftAdornment={<AtSign size={18} color={theme.colors.textSecondary} />}
+                autoCapitalize="none"
+                autoCorrect={false}
+                textContentType="username"
+                variant="soft"
+                labelMode="floating"
+                error={errors.username?.message}
                 value={field.value}
                 onChangeText={field.onChange}
                 onBlur={field.onBlur}
@@ -190,6 +229,48 @@ export default function RegisterScreen() {
                 variant="soft"
                 labelMode="floating"
                 error={errors.password?.message}
+                value={field.value}
+                onChangeText={field.onChange}
+                onBlur={field.onBlur}
+              />
+            )}
+          />
+          <Controller
+            control={control}
+            name="transactionPin"
+            render={({ field }) => (
+              <Input
+                label="Transaction PIN"
+                placeholder="4 digits"
+                leftAdornment={<KeyRound size={18} color={theme.colors.textSecondary} />}
+                secureTextEntry
+                keyboardType="number-pad"
+                maxLength={4}
+                autoCorrect={false}
+                variant="soft"
+                labelMode="floating"
+                error={errors.transactionPin?.message}
+                value={field.value}
+                onChangeText={field.onChange}
+                onBlur={field.onBlur}
+              />
+            )}
+          />
+          <Controller
+            control={control}
+            name="confirmPin"
+            render={({ field }) => (
+              <Input
+                label="Confirm transaction PIN"
+                placeholder="Enter PIN again"
+                leftAdornment={<KeyRound size={18} color={theme.colors.textSecondary} />}
+                secureTextEntry
+                keyboardType="number-pad"
+                maxLength={4}
+                autoCorrect={false}
+                variant="soft"
+                labelMode="floating"
+                error={errors.confirmPin?.message}
                 value={field.value}
                 onChangeText={field.onChange}
                 onBlur={field.onBlur}

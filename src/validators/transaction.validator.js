@@ -46,7 +46,12 @@ const confirm = [
   param('id').isMongoId().withMessage('id must be a valid transaction identifier'),
   body('confirmed')
     .isBoolean()
-    .withMessage('confirmed must be a boolean set to true to process a transfer')
+    .withMessage('confirmed must be a boolean set to true to process a transfer'),
+  body('transactionPin')
+    .optional()
+    .isString()
+    .matches(/^\d{4}$/)
+    .withMessage('transactionPin must be exactly 4 digits')
 ];
 
 const cancel = [

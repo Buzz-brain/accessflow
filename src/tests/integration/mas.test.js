@@ -17,7 +17,7 @@ describe('MAM and MAS API', () => {
     admin = await createAdmin();
     const user = await register();
     participantId = user.user.id;
-    userToken = await login(user.email);
+    userToken = await login(user.phoneNumber);
   });
 
   afterAll(stopTestDb);

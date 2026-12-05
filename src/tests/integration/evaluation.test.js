@@ -13,7 +13,7 @@ describe('Research evaluation API', () => {
     await startTestDb();
     await seedTasks();
     const user = await register();
-    userToken = await login(user.email);
+    userToken = await login(user.phoneNumber);
     admin = await createAdmin();
     loginTask = await EvaluationTask.findOne({ taskCode: 'USER_LOGIN' });
   });
@@ -78,7 +78,7 @@ describe('Research evaluation API', () => {
 
   test('reports task success rate, completion time and SUS without fabricated MAS results', async () => {
     const reportUser = await register();
-    const reportToken = await login(reportUser.email);
+    const reportToken = await login(reportUser.phoneNumber);
 
     const sus = await request(app)
       .post('/api/v1/evaluation/sus')
@@ -139,7 +139,7 @@ describe('Research evaluation API', () => {
 
   test('keeps task attempts private to the owner and administrator', async () => {
     const secondUser = await register();
-    const secondToken = await login(secondUser.email);
+    const secondToken = await login(secondUser.phoneNumber);
 
     const started = await request(app)
       .post(`/api/v1/evaluation/tasks/${loginTask._id}/start`)

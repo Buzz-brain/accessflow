@@ -4,7 +4,7 @@ import { Text } from '@/src/components/common/AppText';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useRouter, Redirect } from 'expo-router';
-import { Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-react-native';
+import { Eye, EyeOff, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react-native';
 import { Screen } from '@/src/components/common/Screen';
 import { Input } from '@/src/components/forms/Input';
 import { Button } from '@/src/components/common/Button';
@@ -18,11 +18,12 @@ import { useScreenGuidance } from '@/src/hooks/useScreenGuidance';
 import { useToast } from '@/src/components/common/ToastProvider';
 import { toApiError } from '@/src/api/client';
 import { formatKoboForSpeech } from '@/src/services/feedback/spokenGuidance';
+import { normalizeNigerianPhone } from '@/src/utils/phone';
 
 const accessflowLogo = require('../../temp-assets/accessflow-logo.png');
 
 const schema = z.object({
-  email: z.string().min(1, 'Enter your email address').email('Enter a valid email address'),
+  identifier: z.string().trim().min(1, 'Enter your phone number or username'),
   password: z.string().min(1, 'Enter your password')
 });
 
@@ -38,10 +39,10 @@ export default function LoginScreen() {
   const [remember, setRemember] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const { control, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginForm>({
-    defaultValues: { email: '', password: '' }
+    defaultValues: { identifier: '', password: '' }
   });
 
-  useScreenGuidance('Login', 'Sign in with your email address and password.', 'Login');
+  useScreenGuidance('Login', 'Sign in with your phone number or username, and password.', 'Login');
 
   if (status === 'signedIn') return <Redirect href="/home" />;
 
@@ -54,7 +55,8 @@ export default function LoginScreen() {
       return;
     }
     try {
-      const response = await signIn(parsed.data.email.trim(), parsed.data.password, remember);
+      const identifier = normalizeNigerianPhone(parsed.data.identifier) ?? parsed.data.identifier.trim();
+      const response = await signIn(identifier, parsed.data.password, remember);
       if (!response.data) throw new Error('Login response was incomplete.');
       const balanceResponse = await getBalance().catch(() => null);
       const balanceKobo = balanceResponse?.data?.balanceKobo ?? response.data.account.balanceKobo;
@@ -101,20 +103,20 @@ export default function LoginScreen() {
         <Card style={styles.formCard} padded>
           <Controller
             control={control}
-            name="email"
+            name="identifier"
             render={({ field }) => (
               <Input
-                label="Email Address"
-                placeholder="you@example.com"
-                leftAdornment={<Mail size={18} color={theme.colors.textSecondary} />}
+                label="Phone number or username"
+                placeholder="0915 580 2922 or username"
+                leftAdornment={<UserRound size={18} color={theme.colors.textSecondary} />}
                 autoCapitalize="none"
                 autoCorrect={false}
-                keyboardType="email-address"
-                textContentType="emailAddress"
+                keyboardType="default"
+                textContentType="username"
                 returnKeyType="next"
                 variant="soft"
                 labelMode="floating"
-                error={errors.email?.message}
+                error={errors.identifier?.message}
                 value={field.value}
                 onChangeText={field.onChange}
                 onBlur={field.onBlur}

@@ -16,8 +16,15 @@ interface AuthContextValue {
   user: SafeUser | null;
   account: Account | null;
   sessionExpired: boolean;
-  signIn: (email: string, password: string, remember: boolean) => Promise<ApiSuccess<LoginData>>;
-  register: (input: { fullName: string; email: string; phoneNumber: string; password: string }) => Promise<ApiSuccess<RegisterData>>;
+  signIn: (identifier: string, password: string, remember: boolean) => Promise<ApiSuccess<LoginData>>;
+  register: (input: {
+    fullName: string;
+    email: string;
+    phoneNumber: string;
+    username?: string;
+    password: string;
+    transactionPin: string;
+  }) => Promise<ApiSuccess<RegisterData>>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
   refreshAccount: () => Promise<void>;
@@ -76,8 +83,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void bootstrap();
   }, [bootstrap]);
 
-  const signIn = useCallback(async (email: string, password: string, remember: boolean) => {
-    const response = await loginRequest(email, password);
+  const signIn = useCallback(async (identifier: string, password: string, remember: boolean) => {
+    const response = await loginRequest(identifier, password);
     if (!response.data) throw new Error('Login response was incomplete.');
     await setAuthToken(response.data.token, remember);
     setUser(response.data.user);
@@ -87,9 +94,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const register = useCallback(
-    async (input: { fullName: string; email: string; phoneNumber: string; password: string }) => {
+    async (input: {
+      fullName: string;
+      email: string;
+      phoneNumber: string;
+      username?: string;
+      password: string;
+      transactionPin: string;
+    }) => {
       const response = await registerRequest(input);
-      await signIn(input.email, input.password, true);
+      const loginIdentifier = response.data?.user.phoneNumber ?? input.phoneNumber;
+      await signIn(loginIdentifier, input.password, true);
       return response;
     },
     [signIn]

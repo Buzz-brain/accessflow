@@ -19,17 +19,25 @@ export interface MeData {
   account: Account;
 }
 
-export async function login(email: string, password: string) {
-  return apiPost<LoginData>(endpoints.auth.login, { email, password });
+export async function login(identifier: string, password: string) {
+  return apiPost<LoginData>(endpoints.auth.login, { identifier, password });
 }
 
-export async function register(input: {
+export interface RegisterInput {
   fullName: string;
   email: string;
   phoneNumber: string;
+  username?: string;
   password: string;
-}) {
+  transactionPin: string;
+}
+
+export async function register(input: RegisterInput) {
   return apiPost<RegisterData>(endpoints.auth.register, input);
+}
+
+export async function setTransactionPin(password: string, transactionPin: string) {
+  return apiPost<undefined>(endpoints.auth.transactionPin, { password, transactionPin });
 }
 
 export async function getCurrentUser() {

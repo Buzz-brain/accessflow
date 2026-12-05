@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "97143aad-7aa0-461e-b3f8-5c5d273b60ab"
+      }
+    },
+    "android": {
+      "package": "com.buzzbrain1.accessflowbackend"
+    }
+  }
+}

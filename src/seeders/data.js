@@ -274,18 +274,21 @@ const demoUsers = [
     email: 'demo.user1@accessflow.local',
     fullName: 'Demo User One',
     phoneNumber: '+2348010000001',
+    username: 'demo_user_one',
     role: 'user'
   },
   {
     email: 'demo.user2@accessflow.local',
     fullName: 'Demo User Two',
     phoneNumber: '+2348010000002',
+    username: 'demo_user_two',
     role: 'user'
   },
   {
     email: 'admin@accessflow.local',
     fullName: 'AccessFlow Administrator',
     phoneNumber: '+2348010000000',
+    username: 'accessflow_admin',
     role: 'admin'
   }
 ];

@@ -19,7 +19,13 @@ const normalizeAccountName = (accountName) =>
 const accountSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
-    accountNumber: { type: String, required: true, unique: true, trim: true },
+    accountNumber: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      match: [/^\d{10}$/, 'accountNumber must be exactly 10 digits']
+    },
     accountName: { type: String, required: true, trim: true },
     bankName: { type: String, required: true, trim: true, default: DEFAULT_BANK_NAME },
     accountType: { type: String, enum: ['savings', 'current'], default: DEFAULT_ACCOUNT_TYPE },

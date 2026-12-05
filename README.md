@@ -78,7 +78,9 @@ Edit `.env` and set a strong `JWT_SECRET` (at least 32 characters).
 | `RATE_LIMIT_WINDOW_MS` | `900000` | Auth rate-limit window |
 | `LOGIN_RATE_LIMIT_MAX` | `10` | Login attempts per window |
 | `REGISTER_RATE_LIMIT_MAX` | `5` | Registrations per window |
+| `TRANSACTION_PIN_RATE_LIMIT_MAX` | `5` | PIN verification attempts per window |
 | `DEMO_PASSWORD` | `Demo@12345` | Password used by the seed script for demo accounts |
+| `DEMO_TRANSACTION_PIN` | `1234` | 4-digit transaction PIN used by the seed script for demo accounts |
 
 Environment variables are validated at startup; invalid values stop the process with a clear message.
 
@@ -95,12 +97,36 @@ The seed script is idempotent. It creates:
 - 5 MAM dimensions with initial weights (0.20 / 0.20 / 0.20 / 0.25 / 0.15)
 - 25 assessment criteria (5 per dimension) with defined assessment methods
 - 6 research task definitions
-- 1 demo admin and 2 demo banking users with simulated accounts
+- 1 demo admin and 2 demo banking users with simulated accounts (normalised Nigerian phone numbers, derived 10-digit account numbers, username, password, 4-digit transaction PIN)
 - one simulated deposit transaction per demo user
 
 It deliberately **does not** create MAS assessments, SUS submissions or participant task results. Those must come from real assessments during the study.
 
 Transactions are required for transfers. If `MONGODB_URI` points to a standalone MongoDB instance, transfer review and confirmation return `503 TRANSACTIONS_UNAVAILABLE`; no unsafe fallback or compensating write is used. Registration and other non-monetary writes still work on a standalone instance. Integration tests use their own in-memory replica set.
+
+## Phone numbers, account numbers and migration
+
+Phone numbers are stored as normalised 11-digit Nigerian mobile numbers (`091...`). Registration and login accept common local/international formats (`091 5580 2922`, `091-5580-2922`, `+2349155802922`, `2349155802922`, `9155802922`) and normalise them before storage/lookup. Non-Nigerian numbers and invalid prefixes are rejected.
+
+The account number is generated **server-side only** as `phoneNumber.substring(1)` (10 digits) and stored on the account record with a unique index. It is never recalculated on login/fetch and is stable if a phone number changes later.
+
+For an existing database with old/random account numbers, use the migration workflow (back up the DB first):
+
+```bash
+npm run audit:phone-accounts                         # report only, no writes
+npm run migrate:phone-accounts                       # dry run, no writes
+CONFIRM_PHONE_ACCOUNT_MIGRATION=yes npm run migrate:phone-accounts --execute
+CONFIRM_PHONE_ACCOUNT_ROLLBACK=yes npm run rollback:phone-accounts
+```
+
+The migration backs up original phone/account values, reports duplicate/invalid phones and account-number collisions for manual review, and does not touch balances, transactions, user IDs or research records.
+
+To reset a local/dev database completely and start fresh instead:
+
+```bash
+mongosh "$MONGODB_URI" --eval "db.dropDatabase()"
+npm run seed
+```
 
 ## Money representation and migration
 
@@ -136,13 +162,13 @@ All API routes are prefixed with `/api/v1`.
 
 ## Demo credentials
 
-| Role | Email | Password |
-| --- | --- | --- |
-| Admin / researcher | `admin@accessflow.local` | `Demo@12345` |
-| Banking user | `demo.user1@accessflow.local` | `Demo@12345` |
-| Banking user | `demo.user2@accessflow.local` | `Demo@12345` |
+| Role | Email | Phone | Username | Password | Transaction PIN | Account number |
+| --- | --- | --- | --- | --- | --- | --- |
+| Admin / researcher | `admin@accessflow.local` | `08010000000` | `accessflow_admin` | `Demo@12345` | `1234` | `8010000000` |
+| Banking user | `demo.user1@accessflow.local` | `08010000001` | `demo_user_one` | `Demo@12345` | `1234` | `8010000001` |
+| Banking user | `demo.user2@accessflow.local` | `08010000002` | `demo_user_two` | `Demo@12345` | `1234` | `8010000002` |
 
-Change `DEMO_PASSWORD` in `.env` before seeding if you want different demo passwords. The password is hashed with bcrypt; no plaintext passwords or PINs are stored. PINs are not used by this backend at all.
+Change `DEMO_PASSWORD` / `DEMO_TRANSACTION_PIN` in `.env` before seeding if you want different demo credentials. Passwords and transaction PINs are hashed with bcrypt; plaintext secrets are never stored or spoken.
 
 ## Response format and accessibility feedback
 
@@ -187,8 +213,9 @@ Authenticated endpoints require `Authorization: Bearer <token>`. Admin endpoints
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
 | POST | `/api/v1/auth/register` | public | Register and create one simulated account |
-| POST | `/api/v1/auth/login` | public | Authenticate and receive a JWT |
+| POST | `/api/v1/auth/login` | public | Authenticate with phone number or username |
 | GET | `/api/v1/auth/me` | user | Current user profile |
+| POST | `/api/v1/auth/transaction-pin` | user | Set/update transaction PIN (requires current password) |
 
 Register body:
 
@@ -196,18 +223,20 @@ Register body:
 {
   "fullName": "Demo User One",
   "email": "new.user@example.com",
-  "phoneNumber": "+2348012345678",
-  "password": "StrongPass1"
+  "phoneNumber": "09155802922",
+  "username": "demo_one",
+  "password": "StrongPass1",
+  "transactionPin": "1234"
 }
 ```
 
-Login body:
+Login body (`identifier` must be a Nigerian phone number or username):
 
 ```json
-{ "email": "demo.user1@accessflow.local", "password": "Demo@12345" }
+{ "identifier": "09155802922", "password": "StrongPass1" }
 ```
 
-Login response `data`: `{ token, user, account }`. `passwordHash` is never returned.
+Login response `data`: `{ token, user, account }`. `passwordHash` and `transactionPinHash` are never returned.
 
 ### Accounts
 
@@ -258,10 +287,10 @@ Review response `data`:
 Confirm body:
 
 ```json
-{ "confirmed": true }
+{ "confirmed": true, "transactionPin": "1234" }
 ```
 
-Lifecycle: `initiated` → `pending_confirmation` → `confirmed` → `processing` → `successful` (or `failed`). Cancellation moves a pending transaction to `cancelled`. Repeated confirmation returns `409 ALREADY_PROCESSED` and never debits twice. Confirmation claims the pending transaction atomically, debits only when the kobo balance is sufficient and rolls all balance/status changes back if any step fails.
+Lifecycle: `initiated` → `pending_confirmation` → `confirmed` → `processing` → `successful` (or `failed`). Cancellation moves a pending transaction to `cancelled`. The server verifies the 4-digit transaction PIN before processing; repeated confirmation returns `409 ALREADY_PROCESSED` and never debits twice. Confirmation claims the pending transaction atomically, debits only when the kobo balance is sufficient and rolls all balance/status changes back if any step fails.
 
 ### Accessibility preferences
 
@@ -461,4 +490,4 @@ Current verification status: backend 11 suites / 63 tests passed, backend lint p
 - Speech, vibration and screen-reader behaviour are implemented in the React Native client, not here.
 - Evaluation data is collected through authenticated APIs; the backend does not recruit participants or generate findings.
 - Banking transfers require a MongoDB replica set and return `503 TRANSACTIONS_UNAVAILABLE` on standalone MongoDB; registration and non-monetary features do not.
-- There is no email verification, password reset or PIN support by design.
+- There is no email verification, OTP or password-reset flow by design. Transaction PINs are required for registration and transfer confirmation; existing users without a PIN can set one via `POST /api/v1/auth/transaction-pin`.

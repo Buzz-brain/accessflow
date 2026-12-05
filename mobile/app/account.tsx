@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/src/components/common/AppText';
 import { Redirect, useFocusEffect } from 'expo-router';
-import { Building2, CreditCard, Landmark, ShieldCheck, Volume2 } from 'lucide-react-native';
+import { Building2, Copy, CreditCard, Landmark, ShieldCheck, Volume2 } from 'lucide-react-native';
+import * as Clipboard from 'expo-clipboard';
 import { Screen } from '@/src/components/common/Screen';
 import { AppHeader } from '@/src/components/common/AppHeader';
 import { Card } from '@/src/components/common/Card';
@@ -15,6 +16,7 @@ import { useAppTheme } from '@/src/theme/ThemeProvider';
 import { useAuth } from '@/src/features/auth/context/AuthContext';
 import { useFeedback } from '@/src/services/feedback/FeedbackProvider';
 import { ACCOUNT_REVEAL_SCOPE } from '@/src/services/privacy/privacyScopes';
+import { useToast } from '@/src/components/common/ToastProvider';
 import { useScreenGuidance } from '@/src/hooks/useScreenGuidance';
 import { SplashScreen } from '@/src/screens/SplashScreen';
 import { formatAccountNumber } from '@/src/utils/money';
@@ -23,6 +25,7 @@ export default function AccountScreen() {
   const theme = useAppTheme();
   const { status, account, refreshAccount } = useAuth();
   const { announce } = useFeedback();
+  const { showToast } = useToast();
   const reveal = useSensitiveReveal(ACCOUNT_REVEAL_SCOPE, 'Account information', 'accountNumber');
   useScreenGuidance('Account details', 'Review your account name, number, bank and balance.', 'Tap a detail to hear it');
   const [loading, setLoading] = useState(true);
@@ -66,6 +69,13 @@ export default function AccountScreen() {
         { label: 'Currency', value: account.currency, field: 'financial' as const, icon: CreditCard }
       ].map((row) => ({ ...row, displayValue: reveal.safeDisplayValue(row.value, row.field) }))
     : [];
+
+  const copyAccountNumber = async () => {
+    if (!account?.accountNumber) return;
+    await Clipboard.setStringAsync(account.accountNumber);
+    announce('Account number copied.', { type: 'success', force: true });
+    showToast('Account number copied.', 'success');
+  };
 
   return (
     <Screen scroll={false} edges={['top']} style={{ backgroundColor: theme.colors.background }}>
@@ -138,6 +148,18 @@ export default function AccountScreen() {
                 field="accountNumber"
                 style={styles.revealButton}
               />
+              <Pressable
+                onPress={() => void copyAccountNumber()}
+                accessibilityRole="button"
+                accessibilityLabel="Copy account number"
+                accessibilityHint="Copies your account number to the clipboard"
+                style={[styles.copyButton, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}
+              >
+                <Copy size={18} color={theme.colors.primary} />
+                <Text style={[styles.copyText, { color: theme.colors.primary, fontSize: theme.typography.secondary }]}>
+                  Copy account number
+                </Text>
+              </Pressable>
             </View>
 
             <View style={styles.note}>
@@ -159,6 +181,8 @@ const styles = StyleSheet.create({
   skeletonStack: { gap: 16, marginTop: 18 },
   details: { overflow: 'hidden' },
   revealButton: { marginTop: 10 },
+  copyButton: { marginTop: 10, minHeight: 48, borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  copyText: { fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderBottomWidth: StyleSheet.hairlineWidth },
   lastRow: { borderBottomWidth: 0 },
   iconWrap: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },

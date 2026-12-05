@@ -110,6 +110,8 @@ export default function TransferScreen() {
   const [recipientLookupLoading, setRecipientLookupLoading] = useState(false);
   const [amountError, setAmountError] = useState<string | null>(null);
   const [reviewData, setReviewData] = useState<TransferReviewData | null>(null);
+  const [transactionPin, setTransactionPin] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
   const [resultTransaction, setResultTransaction] = useState<Transaction | null>(null);
   const [failureMessage, setFailureMessage] = useState<string | null>(null);
   const [reviewLoading, setReviewLoading] = useState(false);
@@ -137,6 +139,8 @@ export default function TransferScreen() {
     setRecipientLookupLoading(false);
     setAmountError(null);
     setReviewData(null);
+    setTransactionPin('');
+    setPinError(null);
     setResultTransaction(null);
     setFailureMessage(null);
     setStep('recipient');
@@ -471,6 +475,12 @@ export default function TransferScreen() {
 
   const handleConfirm = async () => {
     if (!reviewData || submitting.current) return;
+    if (!/^\d{4}$/.test(transactionPin)) {
+      setPinError('Enter your 4-digit transaction PIN');
+      announce('Enter your 4-digit transaction PIN to confirm this transfer.', { type: 'error', force: true });
+      return;
+    }
+    setPinError(null);
     cancelSpeech();
     submitting.current = true;
     const startedAt = Date.now();
@@ -481,7 +491,7 @@ export default function TransferScreen() {
       highPriority: true
     });
     try {
-      const response = await confirmTransfer(reviewData.transaction.id);
+      const response = await confirmTransfer(reviewData.transaction.id, transactionPin);
       if (response.data) setResultTransaction(response.data.transaction);
       await refreshAccount();
       setProcessingMessage('Transfer completed');
@@ -881,6 +891,20 @@ export default function TransferScreen() {
                   : 'This is your last chance to edit or cancel. Confirming completes the transfer immediately.'}
               </Text>
             </Card>
+            <Input
+              label="Transaction PIN"
+              placeholder="Enter your 4-digit PIN"
+              value={transactionPin}
+              onChangeText={(value) => {
+                setTransactionPin(value.replace(/\D/g, '').slice(0, 4));
+                if (pinError) setPinError(null);
+              }}
+              keyboardType="number-pad"
+              secureTextEntry
+              maxLength={4}
+              error={pinError ?? undefined}
+              variant="soft"
+            />
             <Button label="Confirm transfer" onPress={() => void handleConfirm()} icon={ShieldCheck} size="large" />
             <View style={styles.reviewActions}>
               <Button label="Edit details" onPress={handleEditDetails} variant="outline" />

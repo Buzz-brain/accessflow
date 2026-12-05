@@ -5,6 +5,7 @@ export interface SafeUser {
   fullName: string;
   email: string;
   phoneNumber: string;
+  username: string | null;
   role: UserRole;
   isActive: boolean;
   createdAt: string;

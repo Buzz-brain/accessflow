@@ -34,4 +34,13 @@ const me = async (req, res) => {
   });
 };
 
-module.exports = { register, login, me };
+const setTransactionPin = async (req, res) => {
+  const accessibilityFeedback = await authService.setTransactionPin(req.user._id, req.body);
+
+  return sendSuccess(res, {
+    message: 'Transaction PIN updated',
+    accessibilityFeedback
+  });
+};
+
+module.exports = { register, login, me, setTransactionPin };

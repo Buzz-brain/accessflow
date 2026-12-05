@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const bcrypt = require('bcrypt');
 const { Account, Transaction, User } = require('../models');
 const ApiError = require('../utils/ApiError');
 const { generateReference } = require('../utils/ids');
@@ -279,10 +280,33 @@ const markTransferFailed = async (transactionId, error) => {
   }
 };
 
-const confirmTransfer = async (userId, id, { confirmed } = {}) => {
+const verifyTransactionPin = async (userId, transactionPin) => {
+  const user = await User.findById(userId).select('+transactionPinHash');
+  if (!user) throw ApiError.unauthorized('Account not found');
+
+  if (!user.transactionPinHash) {
+    throw ApiError.conflict(
+      'Set a transaction PIN before transferring funds',
+      'TRANSACTION_PIN_NOT_SET'
+    );
+  }
+
+  if (typeof transactionPin !== 'string' || !/^\d{4}$/.test(transactionPin)) {
+    throw ApiError.badRequest('A 4-digit transaction PIN is required', 'TRANSACTION_PIN_REQUIRED');
+  }
+
+  const matches = await bcrypt.compare(transactionPin, user.transactionPinHash);
+  if (!matches) {
+    throw ApiError.badRequest('Incorrect transaction PIN', 'INVALID_TRANSACTION_PIN');
+  }
+};
+
+const confirmTransfer = async (userId, id, { confirmed, transactionPin } = {}) => {
   if (confirmed !== true) {
     throw ApiError.badRequest('Explicit confirmation is required before processing a transfer', 'CONFIRMATION_REQUIRED');
   }
+
+  await verifyTransactionPin(userId, transactionPin);
 
   const sender = await getAccountForUser(userId);
   let claimedId = null;

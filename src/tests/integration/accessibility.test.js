@@ -7,7 +7,7 @@ describe('Accessibility preferences API', () => {
   beforeAll(async () => {
     await startTestDb();
     const user = await register();
-    token = await login(user.email);
+    token = await login(user.phoneNumber);
   });
 
   afterAll(stopTestDb);

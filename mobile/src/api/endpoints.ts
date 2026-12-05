@@ -3,7 +3,8 @@ export const endpoints = {
   auth: {
     register: '/api/v1/auth/register',
     login: '/api/v1/auth/login',
-    me: '/api/v1/auth/me'
+    me: '/api/v1/auth/me',
+    transactionPin: '/api/v1/auth/transaction-pin'
   },
   accounts: {
     me: '/api/v1/accounts/me',

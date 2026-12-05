@@ -37,6 +37,12 @@ if (demoPassword.length < 8) {
   throw new Error('DEMO_PASSWORD must be at least 8 characters');
 }
 
+const demoTransactionPin = process.env.DEMO_TRANSACTION_PIN || '1234';
+
+if (!/^\d{4}$/.test(demoTransactionPin)) {
+  throw new Error('DEMO_TRANSACTION_PIN must be exactly 4 digits');
+}
+
 const corsOrigins = parseOriginList(process.env.CORS_ORIGIN || '*');
 
 const env = Object.freeze({
@@ -51,9 +57,11 @@ const env = Object.freeze({
     windowMs: parseInteger(process.env.RATE_LIMIT_WINDOW_MS, 900000, { min: 1000 }),
     loginMax: parseInteger(process.env.LOGIN_RATE_LIMIT_MAX, 10, { min: 1 }),
     registerMax: parseInteger(process.env.REGISTER_RATE_LIMIT_MAX, 5, { min: 1 }),
-    lookupMax: parseInteger(process.env.ACCOUNT_LOOKUP_RATE_LIMIT_MAX, 30, { min: 1 })
+    lookupMax: parseInteger(process.env.ACCOUNT_LOOKUP_RATE_LIMIT_MAX, 30, { min: 1 }),
+    transactionPinMax: parseInteger(process.env.TRANSACTION_PIN_RATE_LIMIT_MAX, 5, { min: 1 })
   }),
   demoPassword,
+  demoTransactionPin,
   trustProxy: process.env.TRUST_PROXY === 'true',
   apiPrefix: '/api/v1'
 });

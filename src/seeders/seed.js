@@ -18,7 +18,8 @@ const {
   DEMO_STARTING_BALANCE_KOBO,
   DEMO_DEPOSIT_AMOUNT_KOBO
 } = require('../constants');
-const { generateAccountNumber } = require('../utils/ids');
+const { deriveAccountNumber } = require('../utils/account');
+const { normalizeNigerianPhone } = require('../utils/phone');
 const seedData = require('./data');
 
 const seedDimensions = async () => {
@@ -79,46 +80,54 @@ const seedTasks = async () => {
 };
 
 const createAccount = async (user) => {
+  const normalizedPhone = normalizeNigerianPhone(user.phoneNumber);
+  if (!normalizedPhone) throw new Error(`Seed user ${user.email} has an invalid phone number`);
+  const accountNumber = deriveAccountNumber(normalizedPhone);
   let account = await Account.findOne({ userId: user._id });
   if (account) {
     const bankName = Account.normalizeBankName(account.bankName);
     const accountName = Account.normalizeAccountName(account.accountName);
-    if (bankName !== account.bankName || accountName !== account.accountName) {
-      account.bankName = bankName;
-      account.accountName = accountName;
-      await account.save();
+    const updates = {};
+    if (bankName !== account.bankName) updates.bankName = bankName;
+    if (accountName !== account.accountName) updates.accountName = accountName;
+    if (account.accountNumber !== accountNumber) updates.accountNumber = accountNumber;
+    if (Object.keys(updates).length > 0) {
+      await Account.updateOne({ _id: account._id }, { $set: updates }, { runValidators: true });
+      account = await Account.findById(account._id);
     }
     return account;
   }
 
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    try {
-      account = await Account.create({
-        userId: user._id,
-        accountNumber: generateAccountNumber(),
-        accountName: `${user.fullName} - ${DEFAULT_ACCOUNT_NAME_SUFFIX}`,
-        bankName: DEFAULT_BANK_NAME,
-        accountType: DEFAULT_ACCOUNT_TYPE,
-        balanceKobo: DEMO_STARTING_BALANCE_KOBO,
-        currency: DEFAULT_CURRENCY
-      });
-      return account;
-    } catch (error) {
-      if (error.code !== 11000 || attempt === 4) throw error;
-    }
-  }
+  account = await Account.create({
+    userId: user._id,
+    accountNumber,
+    accountName: `${user.fullName} - ${DEFAULT_ACCOUNT_NAME_SUFFIX}`,
+    bankName: DEFAULT_BANK_NAME,
+    accountType: DEFAULT_ACCOUNT_TYPE,
+    balanceKobo: DEMO_STARTING_BALANCE_KOBO,
+    currency: DEFAULT_CURRENCY
+  });
   return account;
 };
 
 const seedUsers = async () => {
-  const passwordHash = await bcrypt.hash(env.demoPassword, env.bcryptRounds);
+  const [passwordHash, transactionPinHash] = await Promise.all([
+    bcrypt.hash(env.demoPassword, env.bcryptRounds),
+    bcrypt.hash(env.demoTransactionPin, env.bcryptRounds)
+  ]);
 
   for (const demo of seedData.demoUsers) {
-    let user = await User.findOne({ email: demo.email });
+    let user = await User.findOne({ email: demo.email }).select('+transactionPinHash');
 
     if (!user) {
-      user = await User.create({ ...demo, passwordHash, isActive: true });
+      user = await User.create({ ...demo, passwordHash, transactionPinHash, isActive: true });
       console.log(`[Seed] created user ${demo.email}`);
+    } else if (!user.transactionPinHash || (demo.username && user.username !== demo.username)) {
+      await User.updateOne(
+        { _id: user._id },
+        { $set: { transactionPinHash, ...(demo.username ? { username: demo.username } : {}) } }
+      );
+      user = await User.findById(user._id);
     }
 
     await AccessibilityPreferences.updateOne(

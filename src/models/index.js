@@ -9,5 +9,6 @@ module.exports = {
   EvaluationTask: require('./EvaluationTask'),
   EvaluationSession: require('./EvaluationSession'),
   TaskEvaluation: require('./TaskEvaluation'),
-  SusSubmission: require('./SusSubmission')
+  SusSubmission: require('./SusSubmission'),
+  PhoneAccountMigrationBackup: require('./PhoneAccountMigrationBackup')
 };

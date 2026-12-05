@@ -11,42 +11,59 @@ const {
   DEFAULT_CURRENCY
 } = require('../constants');
 const ApiError = require('../utils/ApiError');
-const { generateAccountNumber } = require('../utils/ids');
+const { deriveAccountNumber } = require('../utils/account');
+const { isValidNigerianPhone, normalizeNigerianPhone } = require('../utils/phone');
 const { withAtomicWork } = require('../utils/transactionSession');
 const { successFeedback } = require('../utils/response');
 const { formatKobo } = require('../utils/money');
 
-const createBankAccount = async (user, session) => {
-  let account;
+// Login supports Nigerian phone numbers and usernames only.
 
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    try {
-      account = await new Account({
-        userId: user._id,
-        accountNumber: generateAccountNumber(),
-        accountName: `${user.fullName} - ${DEFAULT_ACCOUNT_NAME_SUFFIX}`,
-        bankName: DEFAULT_BANK_NAME,
-        accountType: DEFAULT_ACCOUNT_TYPE,
-        balanceKobo: DEMO_STARTING_BALANCE_KOBO,
-        currency: DEFAULT_CURRENCY
-      }).save({ session });
-      return account;
-    } catch (error) {
-      if (error.code !== 11000 || attempt === 4) throw error;
-    }
-  }
+const createBankAccount = async (user, session) => {
+  const account = await new Account({
+    userId: user._id,
+    accountNumber: deriveAccountNumber(user.phoneNumber),
+    accountName: `${user.fullName} - ${DEFAULT_ACCOUNT_NAME_SUFFIX}`,
+    bankName: DEFAULT_BANK_NAME,
+    accountType: DEFAULT_ACCOUNT_TYPE,
+    balanceKobo: DEMO_STARTING_BALANCE_KOBO,
+    currency: DEFAULT_CURRENCY
+  }).save({ session });
 
   return account;
 };
 
-const register = async ({ fullName, email, phoneNumber, password }) => {
+const conflictForDuplicateKey = (error) => {
+  const field = Object.keys(error.keyPattern || {})[0];
+  if (field === 'phoneNumber') return ApiError.conflict('An account with this phone number already exists', 'DUPLICATE_PHONE');
+  if (field === 'username') return ApiError.conflict('This username is already taken', 'DUPLICATE_USERNAME');
+  return ApiError.conflict('An account with this email already exists', 'DUPLICATE_EMAIL');
+};
+
+const register = async ({ fullName, email, phoneNumber, username, password, transactionPin }) => {
   const normalizedEmail = email.trim().toLowerCase();
+  const normalizedPhone = normalizeNigerianPhone(phoneNumber);
+  const normalizedUsername = typeof username === 'string' && username.trim() ? username.trim().toLowerCase() : null;
+
+  if (!normalizedPhone || !isValidNigerianPhone(normalizedPhone)) {
+    throw ApiError.badRequest('phoneNumber must be a valid Nigerian mobile number', 'INVALID_PHONE_NUMBER');
+  }
 
   if (await User.exists({ email: normalizedEmail })) {
     throw ApiError.conflict('An account with this email already exists', 'DUPLICATE_EMAIL');
   }
+  if (await User.exists({ phoneNumber: normalizedPhone })) {
+    throw ApiError.conflict('An account with this phone number already exists', 'DUPLICATE_PHONE');
+  }
+  if (normalizedUsername && (await User.exists({ username: normalizedUsername }))) {
+    throw ApiError.conflict('This username is already taken', 'DUPLICATE_USERNAME');
+  }
 
-  const passwordHash = await bcrypt.hash(password, env.bcryptRounds);
+  const [passwordHash, transactionPinHash] = await Promise.all([
+    bcrypt.hash(password, env.bcryptRounds),
+    bcrypt.hash(transactionPin, env.bcryptRounds)
+  ]);
+
   let user;
   let account;
 
@@ -55,8 +72,10 @@ const register = async ({ fullName, email, phoneNumber, password }) => {
       user = await new User({
         fullName: fullName.trim(),
         email: normalizedEmail,
-        phoneNumber: phoneNumber.trim(),
+        phoneNumber: normalizedPhone,
+        ...(normalizedUsername ? { username: normalizedUsername } : {}),
         passwordHash,
+        transactionPinHash,
         role: ROLES.USER,
         isActive: true
       }).save({ session });
@@ -75,7 +94,7 @@ const register = async ({ fullName, email, phoneNumber, password }) => {
         User.deleteOne({ _id: user._id })
       ]);
     }
-    if (error.code === 11000) throw ApiError.conflict('An account with this email already exists', 'DUPLICATE_EMAIL');
+    if (error.code === 11000) throw conflictForDuplicateKey(error);
     throw error;
   }
 
@@ -86,11 +105,24 @@ const register = async ({ fullName, email, phoneNumber, password }) => {
   };
 };
 
-const login = async ({ email, password }) => {
-  const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+passwordHash');
+const findLoginUser = async (identifier) => {
+  if (typeof identifier !== 'string' || !identifier.trim()) return null;
+
+  const trimmed = identifier.trim();
+
+  const normalizedPhone = normalizeNigerianPhone(trimmed);
+  if (normalizedPhone) {
+    return User.findOne({ phoneNumber: normalizedPhone }).select('+passwordHash');
+  }
+
+  return User.findOne({ username: trimmed.toLowerCase() }).select('+passwordHash');
+};
+
+const login = async ({ identifier, password }) => {
+  const user = await findLoginUser(identifier);
 
   if (!user || !user.isActive || !(await bcrypt.compare(password, user.passwordHash))) {
-    throw ApiError.unauthorized('Invalid email or password', 'INVALID_CREDENTIALS');
+    throw ApiError.unauthorized('Invalid login details', 'INVALID_CREDENTIALS');
   }
 
   user.lastLoginAt = new Date();
@@ -111,6 +143,20 @@ const login = async ({ email, password }) => {
     account: account.toClientObject(),
     accessibilityFeedback: successFeedback(`Welcome ${user.fullName}. You are signed in.`)
   };
+};
+
+const setTransactionPin = async (userId, { password, transactionPin }) => {
+  const user = await User.findById(userId).select('+passwordHash');
+  if (!user || !user.isActive) throw ApiError.unauthorized('Account not found');
+
+  if (!(await bcrypt.compare(password, user.passwordHash))) {
+    throw ApiError.unauthorized('Incorrect password', 'INVALID_CREDENTIALS');
+  }
+
+  user.transactionPinHash = await bcrypt.hash(transactionPin, env.bcryptRounds);
+  await user.save();
+
+  return successFeedback('Transaction PIN updated successfully.');
 };
 
 const getMe = async (userId) => {
@@ -144,6 +190,7 @@ module.exports = {
   register,
   login,
   getMe,
+  setTransactionPin,
   listUsers,
   setUserActive,
   registrationFeedback

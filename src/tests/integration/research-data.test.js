@@ -15,10 +15,10 @@ describe('Research session, history and export API', () => {
     admin = await createAdmin();
 
     participant = await register({ fullName: 'Research Participant' });
-    participantToken = await login(participant.email);
+    participantToken = await login(participant.phoneNumber);
 
     const otherUser = await register({ fullName: 'Other Participant' });
-    otherToken = await login(otherUser.email);
+    otherToken = await login(otherUser.phoneNumber);
 
     const { EvaluationTask } = require('../../models');
     task = await EvaluationTask.findOne({ taskCode: 'USER_LOGIN' });
